@@ -214,17 +214,22 @@ Upload fixtures disable S3 so they cannot write to configured external storage.
 Server-side upload checks use Vitest's Node environment, matching Payload's
 native Buffer and Sharp runtime rather than jsdom's typed-array realm.
 
-`npm run audit:dependencies` fails for unreviewed high or critical advisories
-and for audit service errors. Run it separately from CI so audit failures do
-not block the other checks. Payload's Lexical editor still requires Happy DOM
-20. Its high-severity advisories require a newer major release, so the audit
-remains failing until upstream supports a patched version. The SQLite adapter
-also requires Drizzle Kit's deprecated esbuild loader. npm reports its
-development-server advisory at moderate severity.
+`npm run audit:dependencies` fails for high or critical advisories and for audit
+service errors. Run it separately from CI so service failures do not block
+other checks. The deprecated esbuild loader pulled in by the SQLite adapter
+still has a moderate development-server advisory. Do not expose the loader's
+development server or use a forced audit fix to replace its toolchain.
 
 Keep Payload packages on the same version: their exact peer requirements prevent
-updating the SEO plugin independently. Use the versions allowed by upstream
-packages and keep the audit's high and critical failure policy intact.
+updating the SEO plugin independently. Keep GraphQL on the supported 16.x line
+until the Payload and graphql-scalars peer ranges permit GraphQL 17.
+
+The root `cross-spawn` override stays within the 7.x ranges requested by its
+consumers. The narrower `@lexical/headless` → `happy-dom` override uses a patched
+major version intentionally. Recheck both overrides on dependency upgrades and
+remove them once upstream dependency ranges and the resolved lockfile carry
+patched versions. Exercise the Payload editor and server-side rich-text
+conversion when changing its DOM dependency.
 
 Run end-to-end tests when changing frontend routes, authentication, setup, or
 editorial workflows:
