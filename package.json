@@ -79,7 +79,7 @@
     "@lexical/headless": {
       "happy-dom": "21.0.4"
     },
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.1",
     "monaco-editor": {
       "dompurify": "3.5.0"
     }
