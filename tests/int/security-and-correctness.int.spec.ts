@@ -6,8 +6,19 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@/payload.config'
 import { POST as editorialLogout } from '@/app/(frontend)/manage/auth/logout/route'
-import { getPageBySlug, getPublicArchivedEvents, getPublicEvents, getPublicFaqs, getSiteSettings } from '@/lib/trustred/cms'
-import { clearDemoData, loadCollectionDocById, saveCollectionDoc, saveWarningSettings } from '@/lib/trustred/editorial'
+import {
+  getPageBySlug,
+  getPublicArchivedEvents,
+  getPublicEvents,
+  getPublicFaqs,
+  getSiteSettings,
+} from '@/lib/trustred/cms'
+import {
+  clearDemoData,
+  loadCollectionDocById,
+  saveCollectionDoc,
+  saveWarningSettings,
+} from '@/lib/trustred/editorial'
 import { sanitizeHtmlFragment } from '@/lib/trustred/html'
 import { createLexicalTextContent } from '@/lib/trustred/lexical'
 import { defaultHomePage } from '@/lib/trustred/defaults'
@@ -32,7 +43,9 @@ let superAdmin: User
 let organizationAdmin: User
 const setupToken = process.env.SETUP_TOKEN ?? 'trustred-vitest-setup-token'
 
-const requestHeaders = vi.hoisted(() => new Headers({ 'x-real-ip': '203.0.113.19', 'user-agent': 'original' }))
+const requestHeaders = vi.hoisted(
+  () => new Headers({ 'x-real-ip': '203.0.113.19', 'user-agent': 'original' }),
+)
 vi.mock('next/headers', () => ({ headers: async () => requestHeaders }))
 
 describe('security and correctness regressions', () => {
@@ -99,12 +112,15 @@ describe('security and correctness regressions', () => {
     expect(login.token).toBeTruthy()
     const email = `sibling-${process.pid}-${Date.now()}@example.test`
     const body = new FormData()
-    body.set('_payload', JSON.stringify({
-      displayName: 'Sibling registration',
-      email,
-      password: 'test-password-123',
-      roles: ['super-admin'],
-    }))
+    body.set(
+      '_payload',
+      JSON.stringify({
+        displayName: 'Sibling registration',
+        email,
+        password: 'test-password-123',
+        roles: ['super-admin'],
+      }),
+    )
     const siblingResponse = await handleEndpoints({
       config: await config,
       request: new Request('http://localhost:3000/api/users', {
@@ -118,7 +134,9 @@ describe('security and correctness regressions', () => {
       }),
     })
     expect(siblingResponse.status).not.toBe(201)
-    expect((await payload.count({ collection: 'users', where: { email: { equals: email } } })).totalDocs).toBe(0)
+    expect(
+      (await payload.count({ collection: 'users', where: { email: { equals: email } } })).totalDocs,
+    ).toBe(0)
 
     const canonicalResponse = await handleEndpoints({
       config: await config,
@@ -146,10 +164,12 @@ describe('security and correctness regressions', () => {
     })
     expect((await payload.auth({ headers })).user?.id).toBe(superAdmin.id)
 
-    const response = await editorialLogout(new Request('http://localhost:3000/manage/auth/logout', {
-      headers,
-      method: 'POST',
-    }))
+    const response = await editorialLogout(
+      new Request('http://localhost:3000/manage/auth/logout', {
+        headers,
+        method: 'POST',
+      }),
+    )
     expect(response.status).toBe(200)
     expect((await payload.auth({ headers })).user).toBeNull()
   })
@@ -160,7 +180,13 @@ describe('security and correctness regressions', () => {
     const systemKey = `system-${suffix}`
     const original = await payload.create({
       collection: 'warning-presets',
-      data: { isSystemPreset: false, key: originalKey, label: 'Original', provider: 'dwd', regionLabel: 'Berlin' },
+      data: {
+        isSystemPreset: false,
+        key: originalKey,
+        label: 'Original',
+        provider: 'dwd',
+        regionLabel: 'Berlin',
+      },
       overrideAccess: false,
       user: superAdmin,
     })
@@ -199,7 +225,11 @@ describe('security and correctness regressions', () => {
   })
 
   it('preserves customized pages and customer settings during demo cleanup', async () => {
-    const existingHome = await payload.find({ collection: 'pages', limit: 1, where: { slug: { equals: 'home' } } })
+    const existingHome = await payload.find({
+      collection: 'pages',
+      limit: 1,
+      where: { slug: { equals: 'home' } },
+    })
     if (existingHome.docs[0]) {
       await payload.update({
         collection: 'pages',
@@ -225,7 +255,11 @@ describe('security and correctness regressions', () => {
 
     await clearDemoData(payload, superAdmin)
 
-    const home = await payload.find({ collection: 'pages', limit: 1, where: { slug: { equals: 'home' } } })
+    const home = await payload.find({
+      collection: 'pages',
+      limit: 1,
+      where: { slug: { equals: 'home' } },
+    })
     const settings = await payload.findGlobal({ slug: 'site-settings' })
     expect(home.docs[0]?.title).toBe('Customer home')
     expect(settings.siteName).toBe('Customer name')
@@ -306,20 +340,22 @@ describe('security and correctness regressions', () => {
   })
 
   it('rejects form fields whose submitted names collide after normalization', async () => {
-    await expect(payload.create({
-      collection: 'forms',
-      data: {
-        confirmationMessage: createLexicalTextContent('Danke'),
-        confirmationType: 'message',
-        fields: [
-          { blockType: 'text', label: 'First', name: 'user-name', required: true },
-          { blockType: 'text', label: 'Second', name: 'user name', required: true },
-        ],
-        title: 'Colliding field names',
-      },
-      overrideAccess: false,
-      user: superAdmin,
-    })).rejects.toThrow('Duplicate form field name: user_name')
+    await expect(
+      payload.create({
+        collection: 'forms',
+        data: {
+          confirmationMessage: createLexicalTextContent('Danke'),
+          confirmationType: 'message',
+          fields: [
+            { blockType: 'text', label: 'First', name: 'user-name', required: true },
+            { blockType: 'text', label: 'Second', name: 'user name', required: true },
+          ],
+          title: 'Colliding field names',
+        },
+        overrideAccess: false,
+        user: superAdmin,
+      }),
+    ).rejects.toThrow('Duplicate form field name: user_name')
   })
 
   it('prevents non-super-admin privilege escalation', async () => {
@@ -486,11 +522,18 @@ describe('security and correctness regressions', () => {
   it('preserves JPEG uploads and generated image sizes after dependency updates', async () => {
     const data = await sharp({
       create: { width: 1600, height: 1000, channels: 3, background: '#aabbcc' },
-    }).jpeg().toBuffer()
+    })
+      .jpeg()
+      .toBuffer()
     const doc = await payload.create({
       collection: 'media',
       data: { alt: 'Dependency compatibility fixture', category: 'general' },
-      file: { data, mimetype: 'image/jpeg', name: `compatibility-${Date.now()}.jpg`, size: data.length },
+      file: {
+        data,
+        mimetype: 'image/jpeg',
+        name: `compatibility-${Date.now()}.jpg`,
+        size: data.length,
+      },
       overrideAccess: false,
       user: superAdmin,
     })
@@ -500,7 +543,12 @@ describe('security and correctness regressions', () => {
       expect(doc.sizes?.feature).toMatchObject({ width: 1440, height: 960 })
       expect(doc.sizes?.square).toMatchObject({ width: 640, height: 640 })
     } finally {
-      await payload.delete({ collection: 'media', id: doc.id, overrideAccess: false, user: superAdmin })
+      await payload.delete({
+        collection: 'media',
+        id: doc.id,
+        overrideAccess: false,
+        user: superAdmin,
+      })
     }
   })
 
@@ -520,13 +568,17 @@ describe('security and correctness regressions', () => {
       user: superAdmin,
     })
 
-    expect((await getMediaUsage(payload, media.id)).some((item) => item.source === 'Einstellungen')).toBe(true)
-    await expect(payload.delete({
-      collection: 'media',
-      id: media.id,
-      overrideAccess: false,
-      user: superAdmin,
-    })).rejects.toThrow('still referenced')
+    expect(
+      (await getMediaUsage(payload, media.id)).some((item) => item.source === 'Einstellungen'),
+    ).toBe(true)
+    await expect(
+      payload.delete({
+        collection: 'media',
+        id: media.id,
+        overrideAccess: false,
+        user: superAdmin,
+      }),
+    ).rejects.toThrow('still referenced')
     const login = await payload.login({
       collection: 'users',
       data: { email: superAdmin.email, password: 'test-password-123' },
@@ -549,7 +601,12 @@ describe('security and correctness regressions', () => {
       overrideAccess: false,
       user: superAdmin,
     })
-    await payload.delete({ collection: 'media', id: media.id, overrideAccess: false, user: superAdmin })
+    await payload.delete({
+      collection: 'media',
+      id: media.id,
+      overrideAccess: false,
+      user: superAdmin,
+    })
   })
 
   it('keeps media used by a published post even when its newer draft removes the image', async () => {
@@ -557,7 +614,12 @@ describe('security and correctness regressions', () => {
     const media = await payload.create({
       collection: 'media',
       data: { alt: 'Published image', category: 'news' },
-      file: { data, mimetype: 'text/plain', name: `published-image-${Date.now()}.txt`, size: data.length },
+      file: {
+        data,
+        mimetype: 'text/plain',
+        name: `published-image-${Date.now()}.txt`,
+        size: data.length,
+      },
       overrideAccess: false,
       user: superAdmin,
     })
@@ -583,12 +645,25 @@ describe('security and correctness regressions', () => {
       overrideAccess: false,
       user: superAdmin,
     })
-    expect((await getMediaUsage(payload, media.id)).some((item) => item.href === `/manage/content/posts/${post.id}`)).toBe(true)
-    await expect(payload.delete({ collection: 'media', id: media.id, overrideAccess: false, user: superAdmin })).rejects.toThrow('still referenced')
+    expect(
+      (await getMediaUsage(payload, media.id)).some(
+        (item) => item.href === `/manage/content/posts/${post.id}`,
+      ),
+    ).toBe(true)
+    await expect(
+      payload.delete({
+        collection: 'media',
+        id: media.id,
+        overrideAccess: false,
+        user: superAdmin,
+      }),
+    ).rejects.toThrow('still referenced')
   })
 
   it('rejects SVG uploads containing scripts under the new Payload policy', async () => {
-    const data = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+    const data = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    )
     await expect(
       payload.create({
         collection: 'media',
@@ -656,12 +731,27 @@ describe('security and correctness regressions', () => {
       },
     })
     const reference = { id: form.id, kind: 'custom' } as const
-    for (let i = 0; i < 5; i += 1) await submitConfiguredForm(reference, new FormData())
-    requestHeaders.set('user-agent', 'rotated')
-    await expect(submitConfiguredForm(reference, new FormData())).rejects.toThrow(
-      'Zu viele Formularanfragen',
-    )
-    requestHeaders.set('user-agent', 'original')
+
+    // The per-address counter is only used when a trusted proxy supplies the
+    // address; otherwise forged forwarding headers would bypass it completely.
+    process.env.TRUSTRED_TRUST_PROXY = 'true'
+    requestHeaders.set('x-forwarded-for', '198.51.100.7')
+
+    try {
+      for (let i = 0; i < 5; i += 1) await submitConfiguredForm(reference, new FormData())
+
+      // Rotating the user agent must not reset the counter: only the address counts.
+      requestHeaders.set('user-agent', 'rotated')
+      await expect(submitConfiguredForm(reference, new FormData())).rejects.toThrow(
+        'Zu viele Formularanfragen',
+      )
+      requestHeaders.set('x-forwarded-for', '198.51.100.8')
+      await expect(submitConfiguredForm(reference, new FormData())).resolves.toBeTruthy()
+    } finally {
+      delete process.env.TRUSTRED_TRUST_PROXY
+      requestHeaders.delete('x-forwarded-for')
+      requestHeaders.set('user-agent', 'original')
+    }
   })
 
   it('parses German wall time independently from server timezone', () => {
@@ -885,6 +975,9 @@ describe('security and correctness regressions', () => {
     const resolved = await getPageBySlug(`${parentSlug}/${childSlug}`)
     expect(resolved?.id).toBe(child.id)
     const settings = await getSiteSettings()
-    expect(settings.navigation).toContainEqual({ href: `/${parentSlug}/${childSlug}`, label: 'Child page' })
+    expect(settings.navigation).toContainEqual({
+      href: `/${parentSlug}/${childSlug}`,
+      label: 'Child page',
+    })
   })
 })

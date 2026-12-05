@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { PageRenderer } from '@/components/trustred/PageRenderer'
 import { SiteShell } from '@/components/trustred/SiteShell'
 import { getPageBySlug, getPayloadClient, getSiteSettings } from '@/lib/trustred/cms'
+import { normalizePublicPath } from '@/lib/trustred/slugify'
 import { countUsers } from '@/lib/trustred/setup'
 import { getCurrentTimestamp } from '@/lib/trustred/time'
 
@@ -16,10 +17,27 @@ type Props = {
   }>
 }
 
+/**
+ * Request paths arrive percent-encoded and in any casing. Normalising them keeps
+ * lookups and the rendered canonical path identical to the stored page slug.
+ */
+function normalizeRequestPath(slug?: string[]) {
+  const decoded = (slug ?? []).map((segment) => {
+    try {
+      return decodeURIComponent(segment)
+    } catch {
+      return segment
+    }
+  })
+
+  return normalizePublicPath(decoded.join('/'))
+}
+
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params
+  const path = normalizeRequestPath(slug)
   const [doc, settings] = await Promise.all([
-    getPageBySlug(slug?.join('/') || 'home'),
+    getPageBySlug(path === '/' ? 'home' : path.slice(1)),
     getSiteSettings(),
   ])
   return createPublicMetadata(doc, settings.siteName)
@@ -28,7 +46,8 @@ export async function generateMetadata({ params }: Props) {
 export default async function TrustredPage({ params, searchParams }: Props) {
   const { slug } = await params
   const resolvedSearchParams = await searchParams
-  const resolvedPath = slug?.join('/') || 'home'
+  const requestPath = normalizeRequestPath(slug)
+  const resolvedPath = requestPath === '/' ? 'home' : requestPath.slice(1)
   const submittedForm =
     typeof resolvedSearchParams.submittedForm === 'string'
       ? resolvedSearchParams.submittedForm
@@ -45,7 +64,7 @@ export default async function TrustredPage({ params, searchParams }: Props) {
     notFound()
   }
 
-  const pathname = resolvedPath === 'home' ? '/' : `/${resolvedPath}`
+  const pathname = requestPath
 
   return (
     <SiteShell pathname={pathname} settings={settings}>

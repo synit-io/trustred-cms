@@ -93,10 +93,7 @@ async function getNavigationItems(payload: Awaited<ReturnType<typeof getPayloadC
       and: [
         { showInNavigation: { not_equals: false } },
         {
-          or: [
-            { _status: { equals: 'published' } },
-            { _status: { exists: false } },
-          ],
+          or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
         },
       ],
     },
@@ -234,7 +231,9 @@ export const getFeedItems = cache(async (source: FeedSource, limit: number) => {
       source === 'operations'
         ? '-startedAt'
         : source === 'posts'
-          ? '-publishedAt'
+          ? // Posts can be published without an explicit date; creation time keeps
+            // the order stable for those.
+            ['-publishedAt', '-createdAt']
           : '-updatedAt',
     where:
       source === 'operations'
@@ -300,7 +299,7 @@ export const getPublicPosts = cache(async () => {
     collection: 'posts',
     limit: 100,
     overrideAccess: false,
-    sort: '-publishedAt',
+    sort: ['-publishedAt', '-createdAt'],
     where: {
       or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
     },
@@ -345,7 +344,9 @@ export const getPublicEvents = cache(async (): Promise<PayloadEvent[]> => {
     }),
   ])
 
-  return [...upcoming.docs, ...archived.docs].map((item) => withResolvedEventSlug(item as PayloadEvent))
+  return [...upcoming.docs, ...archived.docs].map((item) =>
+    withResolvedEventSlug(item as PayloadEvent),
+  )
 })
 
 export const getPublicArchivedEvents = cache(async (page = 1) => {

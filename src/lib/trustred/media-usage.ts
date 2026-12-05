@@ -99,6 +99,8 @@ const usageQueries: UsageQuery[] = [
   },
 ]
 
+type UsageMatch = { docs: Array<Record<string, unknown>>; query: UsageQuery }
+
 function referenceMatches(value: unknown, mediaId: number) {
   if (typeof value === 'number') return value === mediaId
   return Boolean(
@@ -107,26 +109,36 @@ function referenceMatches(value: unknown, mediaId: number) {
 }
 
 export async function getMediaUsage(payload: Payload, mediaId: number, req?: PayloadRequest) {
+  /**
+   * Draft-enabled collections are queried twice: a newer draft can already have
+   * dropped the image while the published version still serves it.
+   */
+  async function findMatches(query: UsageQuery, draft?: boolean): Promise<UsageMatch> {
+    const result = await payload.find({
+      collection: query.collection,
+      depth: 0,
+      draft,
+      limit: 20,
+      overrideAccess: true,
+      req,
+      select: { id: true, [query.labelField]: true } as never,
+      where: {
+        [query.field]: {
+          equals: mediaId,
+        },
+      },
+    })
+
+    return { docs: result.docs as unknown as Array<Record<string, unknown>>, query }
+  }
+
   const [settings, ...matches] = await Promise.all([
     payload.findGlobal({ slug: 'site-settings', depth: 0, overrideAccess: true, req }),
-    ...usageQueries.map(async (query) => {
-      const result = await payload.find({
-        collection: query.collection,
-        depth: 0,
-        draft: query.draft,
-        limit: 20,
-        overrideAccess: true,
-        req,
-        select: { id: true, [query.labelField]: true } as never,
-        where: {
-          [query.field]: {
-            equals: mediaId,
-          },
-        },
-      })
-
-      return { docs: result.docs as unknown as Array<Record<string, unknown>>, query }
-    }),
+    ...usageQueries.flatMap((query) =>
+      query.draft
+        ? [findMatches(query, true), findMatches(query, false)]
+        : [findMatches(query, query.draft)],
+    ),
   ])
 
   const usage: MediaUsage[] = []

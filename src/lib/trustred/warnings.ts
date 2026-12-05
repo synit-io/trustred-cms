@@ -697,14 +697,13 @@ export async function getWarningSnapshotFromConfig(
     if (config.provider === 'nina') {
       return await getNinaSnapshot(config)
     }
-  } catch (error) {
+  } catch {
     return {
       entries: [],
       fetchedAt: new Date().toISOString(),
-      note:
-        error instanceof Error
-          ? error.message
-          : 'Warnungsdaten konnten aktuell nicht geladen werden.',
+      // The note is rendered on the public page, so it must not repeat transport
+      // errors or provider internals.
+      note: 'Warnungsdaten konnten aktuell nicht geladen werden.',
       provider: config.provider,
       regionLabel: String(config.regionLabel ?? 'Warnregion'),
       sourceUrl:

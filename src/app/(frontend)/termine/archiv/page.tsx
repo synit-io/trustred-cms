@@ -22,7 +22,9 @@ export default async function EventsArchivePage({ searchParams }: Props) {
   )
   const configuredPage = await ConfiguredPageRoute({
     archivePage: page,
-    pageSlug: 'termine-archiv',
+    // Prefer the real URL path; `termine-archiv` stays as the legacy slug created
+    // by older seeds, which would otherwise shadow the configured page.
+    pageSlug: ['termine/archiv', 'termine-archiv'],
     pathname: '/termine/archiv',
     submittedForm:
       typeof resolvedSearchParams.submittedForm === 'string'
