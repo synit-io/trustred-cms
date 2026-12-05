@@ -143,6 +143,11 @@ The entrypoint runs pending migrations before starting Next.js. Leave
 `TRUSTRED_RUN_MIGRATIONS=true` during normal operation. Disable it only for a
 specific recovery procedure.
 
+The form and post schema migration adds nullable columns for built-in form keys
+and post-version demo markers. It preserves saved forms, submissions, and post
+versions, including values already present from development schema push. The
+migration's rollback keeps the added columns and their values.
+
 The update to Payload `3.90.2` adds the nullable
 `users.reset_password_requested_at` column for password-reset throttling. The
 committed migration accepts databases already updated by development schema
