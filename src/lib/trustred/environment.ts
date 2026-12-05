@@ -1,7 +1,37 @@
+const PLACEHOLDER_SECRETS = new Set([
+  'your_secret_here',
+  'your-secret-here',
+  'change-me',
+  'changeme',
+  'secret',
+  'trustred-build-only-secret',
+])
+
+const MINIMUM_PRODUCTION_SECRET_LENGTH = 32
+
+function isProductionRuntime() {
+  return (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build'
+  )
+}
+
 /** The same stable secret protects sessions, request fingerprints, and SMTP credentials. */
 export function getPayloadSecret() {
   const secret = process.env.PAYLOAD_SECRET?.trim()
   if (!secret) throw new Error('PAYLOAD_SECRET is required in all environments.')
+
+  if (isProductionRuntime()) {
+    if (PLACEHOLDER_SECRETS.has(secret.toLowerCase())) {
+      throw new Error('PAYLOAD_SECRET still uses the documented placeholder value.')
+    }
+    if (secret.length < MINIMUM_PRODUCTION_SECRET_LENGTH) {
+      throw new Error(
+        `PAYLOAD_SECRET must contain at least ${MINIMUM_PRODUCTION_SECRET_LENGTH} characters in production.`,
+      )
+    }
+  }
+
   return secret
 }
 

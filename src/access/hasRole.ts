@@ -2,14 +2,18 @@ import type { Access, PayloadRequest } from 'payload'
 
 import type { User } from '@/payload-types'
 
+/**
+ * Roles are cumulative. `support` may help with content, media and operations but
+ * must not change site settings, users, or warning presets.
+ */
 export const trustredRoles = {
   anyEditorial: ['super-admin', 'organization-admin', 'editor', 'operations', 'support'],
   content: ['super-admin', 'organization-admin', 'editor', 'support'],
   media: ['super-admin', 'organization-admin', 'editor', 'operations', 'support'],
   operations: ['super-admin', 'organization-admin', 'operations', 'support'],
-  settings: ['super-admin', 'organization-admin', 'support'],
+  settings: ['super-admin', 'organization-admin'],
   superAdmin: ['super-admin'],
-  warnings: ['super-admin', 'organization-admin', 'support'],
+  warnings: ['super-admin', 'organization-admin'],
 } as const
 
 export type TrustredRole = NonNullable<User['roles']>[number]

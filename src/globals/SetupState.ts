@@ -5,7 +5,9 @@ import { hasRole, trustredRoles } from '@/access/hasRole'
 export const SetupState: GlobalConfig = {
   slug: 'setup-state',
   access: {
-    read: () => true,
+    // Read through the server-side helpers in lib/trustred/setup, which run with
+    // overrideAccess. Exposing the step to anonymous visitors is not needed.
+    read: hasRole(trustredRoles.settings),
     update: hasRole(trustredRoles.settings),
   },
   fields: [

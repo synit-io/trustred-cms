@@ -31,6 +31,8 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
   const [settings, mediaLibrary] = await Promise.all([
     payload.findGlobal({
       slug: 'site-settings',
+      overrideAccess: false,
+      user,
     }) as Promise<SiteSetting>,
     payload.find({
       collection: 'media',
@@ -48,14 +50,31 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
     url: item.thumbnailURL ?? item.url ?? null,
   }))
   const resolvedSearchParams = (await searchParams) ?? {}
-  const smtpStatus = readSearchValue(resolvedSearchParams.smtpStatus)
-  const smtpMessage = readSearchValue(resolvedSearchParams.smtpMessage)
+  const statusCode = readSearchValue(resolvedSearchParams.status)
+  const statusMessages: Record<string, { message: string; tone: 'danger' | 'success' | 'warning' }> = {
+    demo_cleared: {
+      message: 'Demo-Daten gelöscht. Clean-Starter-Struktur wurde erstellt.',
+      tone: 'success',
+    },
+    saved: { message: 'Einstellungen gespeichert.', tone: 'success' },
+    smtp_failed: {
+      message: 'SMTP Test fehlgeschlagen. Bitte prüfe die Mail-Einstellungen.',
+      tone: 'danger',
+    },
+    smtp_sent: { message: 'Testnachricht wurde an den Mailserver übergeben.', tone: 'success' },
+    smtp_skipped: {
+      message:
+        'SMTP ist noch nicht vollständig konfiguriert oder deaktiviert. Es wurde keine Testmail versendet.',
+      tone: 'warning',
+    },
+  }
+  const status = statusCode ? statusMessages[statusCode] : undefined
 
   async function action(formData: FormData) {
     'use server'
     const { payload, user } = await requireEditorialContext()
     await saveSiteSettings(payload, user, formData)
-    redirect('/manage/settings?smtpStatus=saved&smtpMessage=Einstellungen+gespeichert')
+    redirect('/manage/settings?status=saved')
   }
 
   async function testSmtpAction(formData: FormData) {
@@ -63,33 +82,26 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
     const { payload, user } = await requireEditorialContext()
     await saveSiteSettings(payload, user, formData)
 
-    let status: string
-    let message: string
+    let nextStatus: 'smtp_failed' | 'smtp_sent' | 'smtp_skipped'
     try {
       const result = await sendSmtpTestEmail(
         payload,
         user,
         String(formData.get('smtp.testRecipient') ?? '').trim(),
       )
-      status = result.skipped ? 'warning' : 'success'
-      message = result.message
+      nextStatus = result.skipped ? 'smtp_skipped' : 'smtp_sent'
     } catch (error) {
       payload.logger.error({ err: error }, 'SMTP test delivery failed')
-      status = 'error'
-      message = 'SMTP Test fehlgeschlagen. Bitte prüfe die Mail-Einstellungen.'
+      nextStatus = 'smtp_failed'
     }
-    redirect(
-      `/manage/settings?smtpStatus=${encodeURIComponent(status)}&smtpMessage=${encodeURIComponent(message)}`,
-    )
+    redirect(`/manage/settings?status=${nextStatus}`)
   }
 
   async function clearDemoDataAction() {
     'use server'
     const { payload, user } = await requireEditorialContext()
     await clearDemoData(payload, user)
-    redirect(
-      '/manage/settings?smtpStatus=saved&smtpMessage=Demo-Daten+gelöscht.+Clean-Starter-Struktur+wurde+erstellt.',
-    )
+    redirect('/manage/settings?status=demo_cleared')
   }
 
   return (
@@ -99,18 +111,18 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
         <h2 className="text-3xl">Site Shell</h2>
       </section>
 
-      {smtpStatus && smtpMessage ? (
+      {status ? (
         <section
           className={`ff-card ${
-            smtpStatus === 'error'
+            status.tone === 'danger'
               ? 'border-status-danger-border bg-status-danger-bg'
-              : smtpStatus === 'warning'
+              : status.tone === 'warning'
                 ? 'border-status-warning-border bg-status-warning-bg'
                 : 'border-status-success-border bg-status-success-bg'
           }`}
         >
           <p className="ff-kicker">Status</p>
-          <p className="text-sm font-semibold text-neutral-900">{smtpMessage}</p>
+          <p className="text-sm font-semibold text-neutral-900">{status.message}</p>
         </section>
       ) : null}
 

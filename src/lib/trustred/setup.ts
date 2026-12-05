@@ -4,6 +4,11 @@ import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 
 import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { defaultHomePage } from '@/lib/trustred/defaults'
+import {
+  hasKnownClientAddress,
+  UNKNOWN_CLIENT_ADDRESS,
+} from '@/lib/trustred/client-address'
+import { consumeRateLimit } from '@/lib/trustred/rate-limit'
 import type { Page, User } from '@/payload-types'
 
 export type SetupStep = 'admin' | 'site' | 'contact' | 'appearance' | 'mail' | 'done'
@@ -43,12 +48,11 @@ export async function getSetupState(payload: Payload) {
       slug: 'setup-state',
       overrideAccess: true,
     })
-  } catch {
-    return {
-      currentStep: 'admin',
-      status: 'not_started',
-      version: 1,
-    }
+  } catch (error) {
+    // Reporting "not started" would send visitors into the wizard when the
+    // database is simply unreachable.
+    payload.logger.error({ err: error }, 'Could not read the setup state')
+    throw error
   }
 }
 
@@ -101,7 +105,32 @@ export async function markSetupCompleted(payload: Payload, user: User) {
   })
 }
 
-export async function createInitialAdmin(payload: Payload, formData: FormData) {
+const SETUP_ATTEMPT_WINDOW_MS = 15 * 60 * 1000
+
+export async function createInitialAdmin(
+  payload: Payload,
+  formData: FormData,
+  clientAddress = UNKNOWN_CLIENT_ADDRESS,
+) {
+  if (hasKnownClientAddress(clientAddress)) {
+    const addressLimit = consumeRateLimit(
+      `setup-token:address:${clientAddress}`,
+      5,
+      SETUP_ATTEMPT_WINDOW_MS,
+    )
+    if (!addressLimit.allowed) {
+      throw new Error(
+        `Zu viele Versuche mit dem Setup-Token. Bitte in ${Math.ceil(addressLimit.retryAfterSeconds / 60)} Minuten erneut versuchen.`,
+      )
+    }
+  }
+
+  if (!consumeRateLimit('setup-token:global', 20, SETUP_ATTEMPT_WINDOW_MS).allowed) {
+    throw new Error(
+      'Zu viele Versuche mit dem Setup-Token. Bitte später erneut versuchen.',
+    )
+  }
+
   verifySetupToken(String(formData.get('admin.setupToken') ?? ''))
 
   const email = String(formData.get('admin.email') ?? '')

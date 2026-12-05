@@ -5,11 +5,11 @@ import { seoPlugin } from '@payloadcms/plugin-seo'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { s3Storage } from '@payloadcms/storage-s3'
 import path from 'path'
-import { APIError, buildConfig } from 'payload'
+import { APIError, buildConfig, type FieldAccess } from 'payload'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 
-import { hasRole, trustredRoles } from './access/hasRole'
+import { hasRole, trustredRoles, userHasRole } from './access/hasRole'
 import { Crew } from './collections/Crew'
 import { Equipment } from './collections/Equipment'
 import { Events } from './collections/Events'
@@ -27,6 +27,10 @@ import { getPayloadSecret, getPublicOrigin, validateStorageEnvironment } from '.
 import { getSiteTimeZone } from './lib/trustred/time'
 import { auditLogging } from './lib/trustred/audit-logging'
 import { findDuplicateFormFieldName } from './lib/trustred/form-field-names'
+import type { User } from './payload-types'
+
+const settingsOnlyFieldAccess: FieldAccess = ({ req }) =>
+  userHasRole(req.user as User | null | undefined, trustredRoles.settings)
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -148,6 +152,35 @@ export default buildConfig({
           read: hasRole(trustredRoles.content),
           update: hasRole(trustredRoles.content),
         },
+        fields: ({ defaultFields }) => [
+          // Only settings roles may change where notifications are delivered.
+          ...defaultFields.map((field) => {
+            if (field.type === 'array' && field.name === 'emails') {
+              return {
+                ...field,
+                access: {
+                  ...field.access,
+                  create: settingsOnlyFieldAccess,
+                  update: settingsOnlyFieldAccess,
+                },
+              }
+            }
+
+            return field
+          }),
+          {
+            name: 'presetKey',
+            type: 'text',
+            admin: {
+              hidden: true,
+              readOnly: true,
+            },
+            index: true,
+            // Built-in contact and join forms are addressed by this key, so renaming
+            // a form in the editor no longer detaches it from the public page.
+            unique: true,
+          },
+        ],
         hooks: {
           beforeValidate: [({ data }) => {
             if (!Array.isArray(data?.fields)) return data

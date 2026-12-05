@@ -14,6 +14,7 @@ export const Posts: CollectionConfig = {
     create: hasRole(trustredRoles.content),
     delete: hasRole(trustredRoles.content),
     read: publishedPostReadAccess,
+    readVersions: hasRole(trustredRoles.anyEditorial),
     update: hasRole(trustredRoles.content),
   },
   fields: [

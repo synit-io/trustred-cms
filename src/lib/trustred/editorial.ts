@@ -254,6 +254,15 @@ function parseLines(value: FormDataEntryValue | null) {
     .map((label) => ({ label }))
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function parseCount(value: FormDataEntryValue | null, fallback = 0) {
   const parsed = Number.parseInt(String(value ?? ''), 10)
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
@@ -1302,16 +1311,35 @@ export async function clearDemoData(payload: Payload, user: User) {
   return deleted
 }
 
-export async function saveSiteSettings(payload: Payload, user: User, formData: FormData) {
+export type SettingsGroup =
+  | 'announcement'
+  | 'contact'
+  | 'departmentName'
+  | 'joinButton'
+  | 'legal'
+  | 'siteName'
+  | 'smtp'
+  | 'tagline'
+  | 'theme'
+
+/**
+ * The setup wizard saves one step at a time. Writing only the groups that step owns
+ * keeps hidden inputs from overwriting settings another administrator changed.
+ */
+export async function saveSiteSettings(
+  payload: Payload,
+  user: User,
+  formData: FormData,
+  { groups }: { groups?: SettingsGroup[] } = {},
+) {
   const currentSettings = (await payload.findGlobal({
     slug: 'site-settings',
     overrideAccess: false,
     user,
   })) as SiteSetting
 
-  const smtpPassword =
-    String(getLastFormValue(formData, 'smtp.password') ?? '').trim() ||
-    String(currentSettings.smtp?.password ?? '').trim()
+  const submittedPassword = String(getLastFormValue(formData, 'smtp.password') ?? '')
+  const smtpPassword = submittedPassword || String(currentSettings.smtp?.password ?? '')
   const smtpPortValue = Number.parseInt(
     String(getLastFormValue(formData, 'smtp.port') ?? '').trim(),
     10,
@@ -1322,58 +1350,69 @@ export async function saveSiteSettings(payload: Payload, user: User, formData: F
   )
   const themeLogoId = Number.isFinite(themeLogoValue) && themeLogoValue > 0 ? themeLogoValue : null
 
+  const data: Record<string, unknown> = {
+    announcement: {
+      enabled: toBoolean(getLastFormValue(formData, 'announcement.enabled')),
+      label: String(getLastFormValue(formData, 'announcement.label') ?? '').trim(),
+      message: String(getLastFormValue(formData, 'announcement.message') ?? '').trim(),
+    },
+    contact: {
+      address: String(getLastFormValue(formData, 'contact.address') ?? '').trim(),
+      email: String(getLastFormValue(formData, 'contact.email') ?? '').trim(),
+      emergencyNumber: String(getLastFormValue(formData, 'contact.emergencyNumber') ?? '').trim(),
+    },
+    departmentName: String(getLastFormValue(formData, 'departmentName') ?? '').trim(),
+    joinButton: {
+      href: String(getLastFormValue(formData, 'joinButton.href') ?? '').trim(),
+      label: String(getLastFormValue(formData, 'joinButton.label') ?? '').trim(),
+    },
+    legal: {
+      imprintText: String(getLastFormValue(formData, 'legal.imprintText') ?? '').trim(),
+      organizationName: String(getLastFormValue(formData, 'legal.organizationName') ?? '').trim(),
+      responsiblePerson: String(
+        getLastFormValue(formData, 'legal.responsiblePerson') ?? '',
+      ).trim(),
+    },
+    siteName: String(getLastFormValue(formData, 'siteName') ?? '').trim(),
+    smtp: {
+      enabled: toBoolean(getLastFormValue(formData, 'smtp.enabled')),
+      fromEmail: String(getLastFormValue(formData, 'smtp.fromEmail') ?? '').trim(),
+      fromName: String(getLastFormValue(formData, 'smtp.fromName') ?? '').trim(),
+      host: String(getLastFormValue(formData, 'smtp.host') ?? '').trim(),
+      ignoreTLS: toBoolean(getLastFormValue(formData, 'smtp.ignoreTLS')),
+      password: smtpPassword,
+      port: Number.isFinite(smtpPortValue) ? smtpPortValue : 587,
+      requireTLS: toBoolean(getLastFormValue(formData, 'smtp.requireTLS')),
+      secure: toBoolean(getLastFormValue(formData, 'smtp.secure')),
+      skipVerify: toBoolean(getLastFormValue(formData, 'smtp.skipVerify')),
+      username: String(getLastFormValue(formData, 'smtp.username') ?? '').trim(),
+    },
+    taglinePrimary: String(getLastFormValue(formData, 'taglinePrimary') ?? '').trim(),
+    taglineSecondary: String(getLastFormValue(formData, 'taglineSecondary') ?? '').trim(),
+  theme: {
+    brandColor: String(getLastFormValue(formData, 'theme.brandColor') ?? '').trim(),
+    brandColorStrong: String(getLastFormValue(formData, 'theme.brandColorStrong') ?? '').trim(),
+    brandMark:
+      String(getLastFormValue(formData, 'theme.brandMark') ?? '').trim() === 'none'
+        ? 'none'
+        : 'flame',
+    logo: themeLogoId,
+    surfaceColor: String(getLastFormValue(formData, 'theme.surfaceColor') ?? '').trim(),
+  },
+  }
+
+  if (groups) {
+    const allowed = new Set<string>(groups)
+    for (const key of Object.keys(data)) {
+      if (!allowed.has(key)) {
+        delete data[key]
+      }
+    }
+  }
+
   return payload.updateGlobal({
     slug: 'site-settings',
-    data: {
-      announcement: {
-        enabled: toBoolean(getLastFormValue(formData, 'announcement.enabled')),
-        label: String(getLastFormValue(formData, 'announcement.label') ?? '').trim(),
-        message: String(getLastFormValue(formData, 'announcement.message') ?? '').trim(),
-      },
-      contact: {
-        address: String(getLastFormValue(formData, 'contact.address') ?? '').trim(),
-        email: String(getLastFormValue(formData, 'contact.email') ?? '').trim(),
-        emergencyNumber: String(getLastFormValue(formData, 'contact.emergencyNumber') ?? '').trim(),
-      },
-      departmentName: String(getLastFormValue(formData, 'departmentName') ?? '').trim(),
-      joinButton: {
-        href: String(getLastFormValue(formData, 'joinButton.href') ?? '').trim(),
-        label: String(getLastFormValue(formData, 'joinButton.label') ?? '').trim(),
-      },
-      legal: {
-        imprintText: String(getLastFormValue(formData, 'legal.imprintText') ?? '').trim(),
-        organizationName: String(getLastFormValue(formData, 'legal.organizationName') ?? '').trim(),
-        responsiblePerson: String(
-          getLastFormValue(formData, 'legal.responsiblePerson') ?? '',
-        ).trim(),
-      },
-      siteName: String(getLastFormValue(formData, 'siteName') ?? '').trim(),
-      smtp: {
-        enabled: toBoolean(getLastFormValue(formData, 'smtp.enabled')),
-        fromEmail: String(getLastFormValue(formData, 'smtp.fromEmail') ?? '').trim(),
-        fromName: String(getLastFormValue(formData, 'smtp.fromName') ?? '').trim(),
-        host: String(getLastFormValue(formData, 'smtp.host') ?? '').trim(),
-        ignoreTLS: toBoolean(getLastFormValue(formData, 'smtp.ignoreTLS')),
-        password: smtpPassword,
-        port: Number.isFinite(smtpPortValue) ? smtpPortValue : 587,
-        requireTLS: toBoolean(getLastFormValue(formData, 'smtp.requireTLS')),
-        secure: toBoolean(getLastFormValue(formData, 'smtp.secure')),
-        skipVerify: toBoolean(getLastFormValue(formData, 'smtp.skipVerify')),
-        username: String(getLastFormValue(formData, 'smtp.username') ?? '').trim(),
-      },
-      taglinePrimary: String(getLastFormValue(formData, 'taglinePrimary') ?? '').trim(),
-      taglineSecondary: String(getLastFormValue(formData, 'taglineSecondary') ?? '').trim(),
-      theme: {
-        brandColor: String(getLastFormValue(formData, 'theme.brandColor') ?? '').trim(),
-        brandColorStrong: String(getLastFormValue(formData, 'theme.brandColorStrong') ?? '').trim(),
-        brandMark:
-          String(getLastFormValue(formData, 'theme.brandMark') ?? '').trim() === 'none'
-            ? 'none'
-            : 'flame',
-        logo: themeLogoId,
-        surfaceColor: String(getLastFormValue(formData, 'theme.surfaceColor') ?? '').trim(),
-      },
-    },
+    data: data as never,
     overrideAccess: false,
     user,
   })
@@ -1391,7 +1430,7 @@ export async function sendSmtpTestEmail(
   }
 
   const result = await payload.sendEmail({
-    html: `<p>Dies ist eine Testnachricht aus Trustred CMS.</p><p>Ausgeloest von ${String(user.displayName || user.email)}.</p>`,
+    html: `<p>Dies ist eine Testnachricht aus Trustred CMS.</p><p>Ausgeloest von ${escapeHtml(String(user.displayName || user.email))}.</p>`,
     subject: 'Trustred SMTP Test',
     to: normalizedRecipient,
   })

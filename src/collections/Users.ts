@@ -83,6 +83,10 @@ export const Users: CollectionConfig = {
       name: 'roles',
       type: 'select',
       hasMany: true,
+      admin: {
+        description:
+          'Support darf Inhalte, Medien und Einsätze bearbeiten, aber keine Einstellungen, Benutzer oder Warn-Presets ändern.',
+      },
       defaultValue: ['editor'],
       options: [
         {

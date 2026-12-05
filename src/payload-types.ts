@@ -150,6 +150,9 @@ export interface UserAuthOperations {
 export interface User {
   id: number;
   displayName: string;
+  /**
+   * Support darf Inhalte, Medien und Einsätze bearbeiten, aber keine Einstellungen, Benutzer oder Warn-Presets ändern.
+   */
   roles: ('super-admin' | 'organization-admin' | 'editor' | 'operations' | 'support')[];
   department?: string | null;
   updatedAt: string;
@@ -580,6 +583,7 @@ export interface Form {
         id?: string | null;
       }[]
     | null;
+  presetKey?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1519,6 +1523,7 @@ export interface FormsSelect<T extends boolean = true> {
         message?: T;
         id?: T;
       };
+  presetKey?: T;
   updatedAt?: T;
   createdAt?: T;
 }
