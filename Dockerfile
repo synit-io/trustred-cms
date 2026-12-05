@@ -12,7 +12,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN mkdir -p /app/data /app/media /app/public
 RUN PAYLOAD_SECRET=trustred-build-only-secret TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000 npm run build
-RUN npx esbuild scripts/seed.ts scripts/seed-user.ts scripts/run-migrations.ts \
+RUN npx esbuild scripts/seed.ts scripts/run-migrations.ts \
   --bundle \
   --platform=node \
   --format=esm \

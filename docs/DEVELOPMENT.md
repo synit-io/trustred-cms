@@ -72,6 +72,7 @@ DATABASE_URL=file:./data/trustred-cms.db
 PAYLOAD_SECRET=replace-with-a-local-secret
 SETUP_TOKEN=replace-with-a-local-setup-token
 TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000
+TRUSTRED_TRUST_PROXY=false
 SITE_TIMEZONE=Europe/Berlin
 ```
 
@@ -108,8 +109,11 @@ infrastructure. It does not create public demo records or bundled demo media.
 ### Demo installation
 
 ```bash
-npm run seed
+TRUSTRED_ALLOW_DEMO_CONTENT=true npm run seed
 ```
+
+Demo seeding only runs with `TRUSTRED_ALLOW_DEMO_CONTENT=true`, so a production
+shell cannot create demonstration content by accident.
 
 This creates the fictional **Freiwillige Feuerwehr Musterstadt** environment,
 including pages, news, events, operations, vehicles, crew profiles, FAQs, forms,
@@ -135,13 +139,15 @@ migrations without an interactive prompt.
 npm run seed:user
 ```
 
-Optional overrides:
+Required input:
 
 ```dotenv
 TRUSTRED_EDITOR_EMAIL=editor@example.com
-TRUSTRED_EDITOR_PASSWORD=change-this-development-password
+TRUSTRED_EDITOR_PASSWORD=a-development-password-with-12-characters
 ```
 
+The script refuses to run without both values, rejects passwords shorter than 12
+characters or well-known defaults, and is not part of the production image.
 `seed:user` and all example credentials are for local development only. Never use
 development credentials on an internet-facing installation.
 
