@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      PAYLOAD_SECRET: ci-only-payload-secret
+      PAYLOAD_SECRET: ci-only-disposable-sqlite-payload-secret
       SETUP_TOKEN: ci-only-setup-token
       SITE_TIMEZONE: Europe/Berlin
       TRUSTRED_PUBLIC_ORIGIN: http://localhost:3000
