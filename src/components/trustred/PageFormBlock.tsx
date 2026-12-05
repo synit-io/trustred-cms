@@ -1,8 +1,12 @@
 import { redirect } from 'next/navigation'
 
 import { PublicForm } from '@/components/trustred/PublicForm'
-import { getRenderablePublicForm, submitConfiguredForm } from '@/lib/trustred/public-forms'
-import type { PublicFormReference } from '@/lib/trustred/public-forms'
+import {
+  getRenderablePublicForm,
+  submitConfiguredForm,
+  toPublicFormError,
+} from '@/lib/trustred/public-forms'
+import type { PublicFormReference, PublicFormState } from '@/lib/trustred/public-forms'
 import { safeFormRedirectPath } from '@/lib/trustred/form-redirect'
 import { toRelationId } from '@/lib/trustred/page-builder'
 
@@ -61,15 +65,27 @@ export async function PageFormBlock({ block, index, pathname, submittedForm }: P
   }
 
   const successToken = String(
-    block.blockName?.trim() || `form-${formReference.kind === 'preset' ? formReference.key : resolvedForm.form.id}-${index}`,
+    block.blockName?.trim() ||
+      `form-${formReference.kind === 'preset' ? formReference.key : resolvedForm.form.id}-${index}`,
   )
   const successMessage = block.successMessage?.trim() || resolvedForm.successMessage
   const isSubmitted = submittedForm === successToken
 
-  async function submitAction(formData: FormData) {
+  async function submitAction(
+    _state: PublicFormState,
+    formData: FormData,
+  ): Promise<PublicFormState> {
     'use server'
 
-    const submittedForm = await submitConfiguredForm(resolvedFormReference, formData)
+    let submittedForm: Awaited<ReturnType<typeof submitConfiguredForm>>
+    try {
+      submittedForm = await submitConfiguredForm(resolvedFormReference, formData)
+    } catch (error) {
+      // Report validation and throttling problems in the form instead of
+      // rendering an error page that throws the visitor's input away.
+      return toPublicFormError(error)
+    }
+
     if (submittedForm.confirmationType === 'redirect') {
       const destination = safeFormRedirectPath(submittedForm.redirect?.url)
       if (destination) redirect(destination)
@@ -88,9 +104,7 @@ export async function PageFormBlock({ block, index, pathname, submittedForm }: P
 
         <div className="grid gap-4">
           {isSubmitted ? (
-            <div className="ff-callout ff-callout--success">
-              {successMessage}
-            </div>
+            <div className="ff-callout ff-callout--success">{successMessage}</div>
           ) : null}
           <PublicForm
             action={submitAction}

@@ -1,6 +1,8 @@
 import type { Payload } from 'payload'
 
+import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { createLexicalTextContent, readLexicalText } from '@/lib/trustred/lexical'
+import { isValidSenderAddress, parseEmailAddressList } from '@/lib/trustred/email-address'
 import { normalizeFormFieldName } from '@/lib/trustred/form-field-names'
 import { safeFormRedirectPath } from '@/lib/trustred/form-redirect'
 import type { Form, User } from '@/payload-types'
@@ -35,18 +37,28 @@ export type EditableFormEmail = {
   subject: string
 }
 
-function parseJson<T>(value: FormDataEntryValue | null, fallback: T): T {
+function parseJsonArray<T>(value: FormDataEntryValue | null, label: string): T[] {
   const normalized = String(value ?? '').trim()
 
   if (!normalized) {
-    return fallback
+    return []
   }
 
+  let parsed: unknown
+
   try {
-    return JSON.parse(normalized) as T
+    parsed = JSON.parse(normalized)
   } catch {
-    return fallback
+    // Silently dropping the payload would save the form without its fields and
+    // notification addresses, so report the problem instead.
+    throw new Error(`${label} konnten nicht gelesen werden. Bitte lade die Seite neu.`)
   }
+
+  if (!Array.isArray(parsed)) {
+    throw new Error(`${label} konnten nicht gelesen werden. Bitte lade die Seite neu.`)
+  }
+
+  return parsed as T[]
 }
 
 function toOptionalString(value: FormDataEntryValue | null) {
@@ -158,6 +170,22 @@ function sanitizeField(field: EditableFormField, index: number): FormField | nul
   }
 }
 
+function sanitizeRecipients(value: string | null | undefined, label: string) {
+  const raw = String(value ?? '').trim()
+
+  if (!raw) {
+    return undefined
+  }
+
+  const { addresses, invalid } = parseEmailAddressList(raw)
+
+  if (invalid.length > 0) {
+    throw new Error(`${label} enthält keine gültige E-Mail-Adresse: ${invalid.join(', ')}`)
+  }
+
+  return addresses.join(', ')
+}
+
 function sanitizeEmail(email: EditableFormEmail): FormEmail | null {
   const subject = String(email.subject ?? '').trim()
   const emailTo = String(email.emailTo ?? '').trim()
@@ -167,14 +195,19 @@ function sanitizeEmail(email: EditableFormEmail): FormEmail | null {
   }
 
   const message = String(email.message ?? '').trim()
+  const emailFrom = String(email.emailFrom ?? '').trim()
+
+  if (emailFrom && !isValidSenderAddress(emailFrom)) {
+    throw new Error(`Absenderadresse ist ungültig: ${emailFrom}`)
+  }
 
   return {
-    bcc: String(email.bcc ?? '').trim() || undefined,
-    cc: String(email.cc ?? '').trim() || undefined,
-    emailFrom: String(email.emailFrom ?? '').trim() || undefined,
-    emailTo: emailTo || undefined,
+    bcc: sanitizeRecipients(email.bcc, 'BCC'),
+    cc: sanitizeRecipients(email.cc, 'CC'),
+    emailFrom: emailFrom || undefined,
+    emailTo: sanitizeRecipients(emailTo, 'Empfänger'),
     message: message ? createLexicalTextContent(message) : undefined,
-    replyTo: String(email.replyTo ?? '').trim() || undefined,
+    replyTo: sanitizeRecipients(email.replyTo, 'Antwortadresse'),
     subject: subject || 'Neue Formular-Einsendung',
   }
 }
@@ -222,7 +255,7 @@ export function getEditableFormFields(fields: Form['fields']): EditableFormField
       default:
         return {
           blockType: field.blockType,
-          defaultValue: 'defaultValue' in field ? field.defaultValue ?? '' : '',
+          defaultValue: 'defaultValue' in field ? (field.defaultValue ?? '') : '',
           label: field.label ?? '',
           name: field.name,
           required: Boolean(field.required),
@@ -248,31 +281,40 @@ export function getEditableConfirmationMessage(form: Form | null) {
   return readLexicalText(form?.confirmationMessage)
 }
 
-export async function saveEditorialForm(payload: Payload, user: User, id: string, formData: FormData) {
+export async function saveEditorialForm(
+  payload: Payload,
+  user: User,
+  id: string,
+  formData: FormData,
+) {
   const title = String(formData.get('title') ?? '').trim()
   const submitButtonLabel = toOptionalString(formData.get('submitButtonLabel'))
   const confirmationType: NonNullable<Form['confirmationType']> =
     String(formData.get('confirmationType') ?? 'message') === 'redirect' ? 'redirect' : 'message'
   const confirmationMessageText = String(formData.get('confirmationMessageText') ?? '').trim()
   const redirectUrl = String(formData.get('redirectUrl') ?? '').trim()
-  const redirectPath = confirmationType === 'redirect'
-    ? safeFormRedirectPath(redirectUrl || '/')
-    : null
+  const redirectPath =
+    confirmationType === 'redirect' ? safeFormRedirectPath(redirectUrl || '/') : null
   if (confirmationType === 'redirect' && !redirectPath) {
     throw new Error('Redirect URL must be a local path beginning with /.')
   }
-  const fields = parseJson<EditableFormField[]>(formData.get('form.fields'), [])
+  const fields = parseJsonArray<EditableFormField>(formData.get('form.fields'), 'Formularfelder')
     .map((field, index) => sanitizeField(field, index))
     .filter(Boolean) as Form['fields']
-  const emails = parseJson<EditableFormEmail[]>(formData.get('form.emails'), [])
-    .map((email) => sanitizeEmail(email))
-    .filter(Boolean) as Form['emails']
+  // Notification recipients stay read-only for roles without settings access, so
+  // their submissions must not overwrite the stored addresses.
+  const emails = userHasRole(user, trustredRoles.settings)
+    ? (parseJsonArray<EditableFormEmail>(formData.get('form.emails'), 'Benachrichtigungen')
+        .map((email) => sanitizeEmail(email))
+        .filter(Boolean) as Form['emails'])
+    : undefined
 
   const data = {
     confirmationMessage:
       confirmationType === 'message'
         ? createLexicalTextContent(
-            confirmationMessageText || 'Danke für deine Nachricht. Wir haben die Übermittlung erhalten.',
+            confirmationMessageText ||
+              'Danke für deine Nachricht. Wir haben die Übermittlung erhalten.',
           )
         : undefined,
     confirmationType,
@@ -302,6 +344,33 @@ export async function saveEditorialForm(payload: Payload, user: User, id: string
 }
 
 export async function deleteEditorialForm(payload: Payload, user: User, id: number) {
+  const [pageReferences, submissions] = await Promise.all([
+    payload.count({
+      collection: 'pages',
+      overrideAccess: false,
+      where: { 'layout.form': { equals: id } },
+    }),
+    payload.count({
+      collection: 'form-submissions',
+      // Submission access is limited to settings roles; the count only tells the
+      // editor that stored data exists, it does not expose any of it.
+      overrideAccess: true,
+      where: { form: { equals: id } },
+    }),
+  ])
+
+  if (pageReferences.totalDocs > 0) {
+    throw new Error(
+      'Das Formular wird noch auf Seiten verwendet. Bitte entferne dort zuerst den Formular-Block.',
+    )
+  }
+
+  if (submissions.totalDocs > 0) {
+    throw new Error(
+      'Zu diesem Formular liegen bereits Einsendungen vor. Lösche das Formular erst, wenn die Einsendungen nicht mehr gebraucht werden.',
+    )
+  }
+
   return payload.delete({
     collection: 'forms',
     id,

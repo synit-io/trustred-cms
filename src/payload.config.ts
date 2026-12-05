@@ -23,7 +23,11 @@ import { Posts } from './collections/Posts'
 import { SiteSettings } from './globals/SiteSettings'
 import { SetupState } from './globals/SetupState'
 import { runtimeSMTPAdapter } from './lib/trustred/runtime-email-adapter'
-import { getPayloadSecret, getPublicOrigin, validateStorageEnvironment } from './lib/trustred/environment'
+import {
+  getPayloadSecret,
+  getPublicOrigin,
+  validateStorageEnvironment,
+} from './lib/trustred/environment'
 import { getSiteTimeZone } from './lib/trustred/time'
 import { auditLogging } from './lib/trustred/audit-logging'
 import { findDuplicateFormFieldName } from './lib/trustred/form-field-names'
@@ -148,7 +152,9 @@ export default buildConfig({
       formOverrides: {
         access: {
           create: hasRole(trustredRoles.content),
-          delete: hasRole(trustredRoles.content),
+          // Deleting a form removes its notification routing together with the
+          // submissions it already received, so it needs settings access.
+          delete: hasRole(trustredRoles.settings),
           read: hasRole(trustredRoles.content),
           update: hasRole(trustredRoles.content),
         },
@@ -182,14 +188,16 @@ export default buildConfig({
           },
         ],
         hooks: {
-          beforeValidate: [({ data }) => {
-            if (!Array.isArray(data?.fields)) return data
-            const duplicate = findDuplicateFormFieldName(data.fields)
-            if (duplicate) {
-              throw new APIError(`Duplicate form field name: ${duplicate}`, 400)
-            }
-            return data
-          }],
+          beforeValidate: [
+            ({ data }) => {
+              if (!Array.isArray(data?.fields)) return data
+              const duplicate = findDuplicateFormFieldName(data.fields)
+              if (duplicate) {
+                throw new APIError(`Duplicate form field name: ${duplicate}`, 400)
+              }
+              return data
+            },
+          ],
         },
       },
       formSubmissionOverrides: {

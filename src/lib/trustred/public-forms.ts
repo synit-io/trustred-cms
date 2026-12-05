@@ -5,10 +5,7 @@ import { cache } from 'react'
 import { createLocalReq, type Payload } from 'payload'
 
 import { getPayloadClient } from '@/lib/trustred/cms'
-import {
-  hasKnownClientAddress,
-  resolveClientAddress,
-} from '@/lib/trustred/client-address'
+import { hasKnownClientAddress, resolveClientAddress } from '@/lib/trustred/client-address'
 import { withDeferredEmails } from '@/lib/trustred/deferred-email'
 import { consumeRateLimit } from '@/lib/trustred/rate-limit'
 import { createLexicalTextContent, readLexicalText } from '@/lib/trustred/lexical'
@@ -35,6 +32,32 @@ const MAX_SUBMISSION_LENGTH = 20_000
 const RATE_LIMIT_MAX_SUBMISSIONS = 5
 const RATE_LIMIT_MAX_SUBMISSIONS_PER_FORM = 30
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
+
+const GENERIC_FORM_ERROR =
+  'Das Formular konnte nicht übermittelt werden. Bitte versuche es später erneut.'
+
+/** Submission problem whose message is written for visitors and safe to show them. */
+export class PublicFormInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PublicFormInputError'
+  }
+}
+
+export type PublicFormState = { error?: string }
+
+/**
+ * Maps a failed submission to form state. Anything that is not an explicit
+ * visitor-facing message stays hidden behind a generic text, so database or
+ * configuration failures do not leak into the page.
+ */
+export function toPublicFormError(error: unknown): PublicFormState {
+  if (error instanceof PublicFormInputError) {
+    return { error: error.message }
+  }
+
+  return { error: GENERIC_FORM_ERROR }
+}
 
 const defaultPublicForms: Record<PublicFormKey, PublicFormConfig> = {
   contact: {
@@ -298,7 +321,7 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
       hasKnownClientAddress(address) &&
       recentSubmissions.totalDocs >= RATE_LIMIT_MAX_SUBMISSIONS
     ) {
-      throw new Error('Zu viele Formularanfragen. Bitte versuche es später erneut.')
+      throw new PublicFormInputError('Zu viele Formularanfragen. Bitte versuche es später erneut.')
     }
 
     const perFormLimit = consumeRateLimit(
@@ -307,7 +330,7 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
       RATE_LIMIT_WINDOW_MS,
     )
     if (!perFormLimit.allowed) {
-      throw new Error(
+      throw new PublicFormInputError(
         `Zu viele Formularanfragen. Bitte in ${Math.ceil(perFormLimit.retryAfterSeconds / 60)} Minuten erneut versuchen.`,
       )
     }
@@ -362,7 +385,7 @@ export function validatePublicFormSubmission(
     const label = field.label || field.name
 
     if (field.required && !value) {
-      throw new Error(`${label} ist ein Pflichtfeld.`)
+      throw new PublicFormInputError(`${label} ist ein Pflichtfeld.`)
     }
 
     if (!value) {
@@ -370,22 +393,22 @@ export function validatePublicFormSubmission(
     }
 
     if (value.length > MAX_FIELD_LENGTH) {
-      throw new Error(`${label} ist zu lang.`)
+      throw new PublicFormInputError(`${label} ist zu lang.`)
     }
 
     if (field.blockType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      throw new Error(`${label} enthält keine gültige E-Mail-Adresse.`)
+      throw new PublicFormInputError(`${label} enthält keine gültige E-Mail-Adresse.`)
     }
 
     if (field.blockType === 'number' && !Number.isFinite(Number(value))) {
-      throw new Error(`${label} enthält keine gültige Zahl.`)
+      throw new PublicFormInputError(`${label} enthält keine gültige Zahl.`)
     }
 
     if (
       field.blockType === 'select' &&
       !(field.options ?? []).some((option) => option.value === value)
     ) {
-      throw new Error(`${label} enthält keine gültige Auswahl.`)
+      throw new PublicFormInputError(`${label} enthält keine gültige Auswahl.`)
     }
 
     totalLength += value.length
@@ -394,7 +417,7 @@ export function validatePublicFormSubmission(
   })
 
   if (totalLength > MAX_SUBMISSION_LENGTH) {
-    throw new Error('Formularinhalt ist zu lang.')
+    throw new PublicFormInputError('Formularinhalt ist zu lang.')
   }
 
   return entries

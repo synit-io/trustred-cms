@@ -6,7 +6,13 @@ import { PublicForm } from '@/components/trustred/PublicForm'
 import { SiteShell } from '@/components/trustred/SiteShell'
 import { getPublicEvents, getSiteSettings } from '@/lib/trustred/cms'
 import { formatDateTime, getEventPath } from '@/lib/trustred/public-content'
-import { getPublicForm, getPublicFormConfig, submitPublicForm } from '@/lib/trustred/public-forms'
+import {
+  getPublicForm,
+  getPublicFormConfig,
+  submitPublicForm,
+  toPublicFormError,
+} from '@/lib/trustred/public-forms'
+import type { PublicFormState } from '@/lib/trustred/public-forms'
 
 type Props = {
   searchParams: Promise<{
@@ -20,7 +26,10 @@ export default async function JoinPage({ searchParams }: Props) {
   const configuredPage = await ConfiguredPageRoute({
     pageSlug: 'mitmachen',
     pathname: '/mitmachen',
-    submittedForm: typeof resolvedSearchParams.submittedForm === 'string' ? resolvedSearchParams.submittedForm : null,
+    submittedForm:
+      typeof resolvedSearchParams.submittedForm === 'string'
+        ? resolvedSearchParams.submittedForm
+        : null,
   })
 
   if (configuredPage) {
@@ -36,10 +45,19 @@ export default async function JoinPage({ searchParams }: Props) {
   const config = getPublicFormConfig('join')
   const upcomingEvents = events.slice(0, 2)
 
-  async function submitAction(formData: FormData) {
+  async function submitAction(
+    _state: PublicFormState,
+    formData: FormData,
+  ): Promise<PublicFormState> {
     'use server'
 
-    await submitPublicForm('join', formData)
+    try {
+      await submitPublicForm('join', formData)
+    } catch (error) {
+      // Keep the visitor on the page with their input when the submission is rejected.
+      return toPublicFormError(error)
+    }
+
     redirect('/mitmachen?sent=1')
   }
 
@@ -51,7 +69,8 @@ export default async function JoinPage({ searchParams }: Props) {
             <p className="ff-kicker">Mitmachen</p>
             <h1 className="text-[clamp(2rem,5vw,4rem)]">Einstieg ins Ehrenamt</h1>
             <p className="text-lg leading-8 text-neutral-700">
-              Teamarbeit, Technik und Verantwortung. Wer Interesse hat, kann unverbindlich Kontakt aufnehmen und die Wehr kennenlernen.
+              Teamarbeit, Technik und Verantwortung. Wer Interesse hat, kann unverbindlich Kontakt
+              aufnehmen und die Wehr kennenlernen.
             </p>
           </div>
 
@@ -79,7 +98,11 @@ export default async function JoinPage({ searchParams }: Props) {
                 <p className="ff-label">Nächste Termine</p>
                 <div className="mt-4 grid gap-3">
                   {upcomingEvents.map((event) => (
-                    <Link className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-4 transition hover:border-[var(--brand-500)] hover:bg-white" href={getEventPath(event.slug)} key={event.id}>
+                    <Link
+                      className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-4 transition hover:border-[var(--brand-500)] hover:bg-white"
+                      href={getEventPath(event.slug)}
+                      key={event.id}
+                    >
                       <strong className="block text-neutral-900">{event.title}</strong>
                       <span className="mt-2 block text-sm leading-6 text-neutral-600">
                         {formatDateTime(event.startsAt)} · {event.location}
@@ -92,9 +115,7 @@ export default async function JoinPage({ searchParams }: Props) {
 
             <div className="grid gap-4">
               {sent === '1' ? (
-                <div className="ff-callout ff-callout--success">
-                  {config.successMessage}
-                </div>
+                <div className="ff-callout ff-callout--success">{config.successMessage}</div>
               ) : null}
               <PublicForm action={submitAction} description={config.description} form={form} />
             </div>
