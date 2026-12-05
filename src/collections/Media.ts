@@ -1,5 +1,7 @@
 import { APIError, type CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 import { getMediaUsage } from '@/lib/trustred/media-usage'
 
@@ -76,6 +78,7 @@ export const Media: CollectionConfig = {
       ],
       required: true,
     },
+      demoSeedMarker,
   ],
   upload: {
     adminThumbnail: 'card',

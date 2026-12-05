@@ -9,6 +9,7 @@ import {
   fallbackFeedData,
 } from '@/lib/trustred/defaults'
 import { sanitizeHtmlFragment } from '@/lib/trustred/html'
+import { DEMO_SEED_ID } from '@/lib/trustred/demo-content-guard'
 import { getMediaUsage } from '@/lib/trustred/media-usage'
 import {
   pageBlockLabels,
@@ -214,6 +215,10 @@ export async function requireEditorialContext() {
   }
 }
 
+function parseStatus(formData: FormData) {
+  return String(formData.get('_status') ?? '').trim() === 'published' ? 'published' : 'draft'
+}
+
 function toBoolean(value: FormDataEntryValue | null) {
   return value === 'on'
 }
@@ -225,14 +230,28 @@ function getLastFormValue(formData: FormData, name: string) {
 
 function toOptionalString(value: FormDataEntryValue | null) {
   const normalized = String(value ?? '').trim()
-  return normalized || undefined
+  return normalized || null
 }
 
 function toDateTime(value: FormDataEntryValue | null, original?: string | null) {
   const normalized = String(value ?? '').trim()
   if (!normalized) return undefined
-  if (original && formatSiteDateTimeInput(original) === normalized) return original
-  return parseSiteDateTime(normalized)
+
+  const parsed = parseSiteDateTime(normalized)
+  const originalDate = original ? new Date(original) : null
+
+  // The editor input has minute precision. Comparing minute buckets keeps the
+  // stored seconds intact when the value was not actually changed.
+  if (original && originalDate && !Number.isNaN(originalDate.getTime())) {
+    const parsedDate = new Date(parsed)
+    if (
+      Math.floor(originalDate.getTime() / 60_000) === Math.floor(parsedDate.getTime() / 60_000)
+    ) {
+      return original
+    }
+  }
+
+  return parsed
 }
 
 function toOptionalDateTime(value: FormDataEntryValue | null, original?: string | null) {
@@ -263,9 +282,17 @@ function escapeHtml(value: string) {
     .replace(/'/g, '&#39;')
 }
 
+const MAX_REPEATED_ROWS = 500
+
 function parseCount(value: FormDataEntryValue | null, fallback = 0) {
   const parsed = Number.parseInt(String(value ?? ''), 10)
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return fallback
+  }
+
+  // The count comes from the browser. Without a ceiling a single POST can pin the
+  // event loop by asking for millions of rows.
+  return Math.min(parsed, MAX_REPEATED_ROWS)
 }
 
 function parseNumber(value: FormDataEntryValue | null, fallback?: number) {
@@ -307,12 +334,23 @@ function parseTextLines(value: FormDataEntryValue | null) {
     .filter(Boolean)
 }
 
-function parseWarningPresets(formData: FormData): EditableWarningPreset[] {
+type ParsedWarningPreset = {
+  id?: number
+  preset: EditableWarningPreset
+}
+
+function parseWarningPresets(formData: FormData) {
   const count = parseCount(formData.get('warningPresets.count'))
-  const presets: EditableWarningPreset[] = []
+  const presets: ParsedWarningPreset[] = []
+  const removedIds: number[] = []
 
   for (let index = 0; index < count; index += 1) {
+    const presetId = parseNullableNumber(formData.get(`warningPresets.${index}.id`))
+
     if (toBoolean(formData.get(`warningPresets.${index}.remove`))) {
+      if (presetId) {
+        removedIds.push(presetId)
+      }
       continue
     }
 
@@ -341,6 +379,8 @@ function parseWarningPresets(formData: FormData): EditableWarningPreset[] {
     const ninaArs = toOptionalString(formData.get(`warningPresets.${index}.ninaArs`))
 
     presets.push({
+      id: presetId ?? undefined,
+      preset: {
       dwdRegionIds: provider === 'dwd' ? dwdRegionIds : [],
       dwdStates: provider === 'dwd' ? dwdStates : [],
       forecastUrl: provider === 'dwd' ? forecastUrl : undefined,
@@ -354,10 +394,11 @@ function parseWarningPresets(formData: FormData): EditableWarningPreset[] {
       warningMapUrl: provider === 'dwd' ? warningMapUrl : undefined,
       weatherMapUrl: provider === 'dwd' ? weatherMapUrl : undefined,
       wildfireMapUrl: provider === 'dwd' ? wildfireMapUrl : undefined,
+      },
     })
   }
 
-  return presets
+  return { presets, removedIds }
 }
 
 function parseStatsItems(formData: FormData, prefix: string) {
@@ -435,11 +476,13 @@ function parseEquipmentHighlights(formData: FormData) {
     const description = String(formData.get(`highlights.${index}.description`) ?? '').trim()
 
     if (!title || !description) {
-      return null
+      throw new Error(
+        `Highlight ${index + 1}: Titel und Beschreibung sind Pflichtfelder. Bitte Zeile entfernen oder ausfüllen.`,
+      )
     }
 
     return { description, title }
-  }).filter(Boolean)
+  })
 }
 
 async function parseEquipmentCompartments(payload: Payload, user: User, formData: FormData) {
@@ -454,7 +497,9 @@ async function parseEquipmentCompartments(payload: Payload, user: User, formData
     const contents = parseLines(formData.get(`compartments.${index}.contents`))
 
     if (!code || !title) {
-      continue
+      throw new Error(
+        `Fach ${index + 1}: Code und Titel sind Pflichtfelder. Bitte Zeile entfernen oder ausfüllen.`,
+      )
     }
 
     const uploadedImageId = await createUploadedMedia(payload, user, formData, {
@@ -827,7 +872,7 @@ async function parseCollectionData(
   switch (collection) {
     case 'pages':
       return {
-        _status: String(formData.get('_status') ?? 'draft'),
+        _status: parseStatus(formData),
         layout: await parsePageLayout(payload, user, formData),
         navigationLabel: String(formData.get('navigationLabel') ?? '').trim(),
         navigationOrder: parseNumber(formData.get('navigationOrder'), 100) ?? 100,
@@ -844,18 +889,37 @@ async function parseCollectionData(
         fileField: 'featuredImageUpload',
       })
       return {
-        _status: String(formData.get('_status') ?? 'draft'),
+        _status: parseStatus(formData),
         category: String(formData.get('category') ?? '').trim(),
         content: String(formData.get('content') ?? '').trim(),
         excerpt: String(formData.get('excerpt') ?? '').trim(),
         featuredImage: parseMediaRelation(uploadedFeaturedImageId, formData.get('featuredImage')),
-        publishedAt: toOptionalDateTime(formData.get('publishedAt'), originalDoc?.publishedAt as string | null),
+        publishedAt:
+          toOptionalDateTime(
+            formData.get('publishedAt'),
+            originalDoc?.publishedAt as string | null,
+          ) ?? (parseStatus(formData) === 'published' ? new Date().toISOString() : null),
         showImagePlaceholder: toBoolean(formData.get('showImagePlaceholder')),
         slug: normalizedSlug(formData.get('slug')),
         title: String(formData.get('title') ?? '').trim(),
       }
     }
     case 'events': {
+      const startsAt = toDateTime(
+        formData.get('startsAt'),
+        originalDoc?.startsAt as string | null,
+      )
+      if (!startsAt) {
+        throw new Error('Beginn ist ein Pflichtfeld.')
+      }
+      const endsAt = toOptionalDateTime(
+        formData.get('endsAt'),
+        originalDoc?.endsAt as string | null,
+      )
+      if (endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new Error('Das Ende muss nach dem Beginn liegen.')
+      }
+
       const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, {
         altField: 'featuredImageUploadAlt',
         captionField: 'featuredImageUploadCaption',
@@ -867,16 +931,24 @@ async function parseCollectionData(
         featuredImage: parseMediaRelation(uploadedFeaturedImageId, formData.get('featuredImage')),
         location: String(formData.get('location') ?? '').trim(),
         registrationEnabled: toBoolean(formData.get('registrationEnabled')),
-        endsAt: toOptionalDateTime(formData.get('endsAt'), originalDoc?.endsAt as string | null),
+        endsAt,
         showImagePlaceholder: toBoolean(formData.get('showImagePlaceholder')),
         slug: normalizedSlug(formData.get('slug')),
-        startsAt: toDateTime(formData.get('startsAt'), originalDoc?.startsAt as string | null),
+        startsAt,
         summary: String(formData.get('summary') ?? '').trim(),
         title: String(formData.get('title') ?? '').trim(),
         visibility: String(formData.get('visibility') ?? 'public').trim(),
       }
     }
     case 'operations': {
+      const startedAt = toDateTime(
+        formData.get('startedAt'),
+        originalDoc?.startedAt as string | null,
+      )
+      if (!startedAt) {
+        throw new Error('Beginn ist ein Pflichtfeld.')
+      }
+
       const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, {
         altField: 'featuredImageUploadAlt',
         captionField: 'featuredImageUploadCaption',
@@ -892,7 +964,7 @@ async function parseCollectionData(
         location: String(formData.get('location') ?? '').trim(),
         operationNumber: String(formData.get('operationNumber') ?? '').trim(),
         showImagePlaceholder: toBoolean(formData.get('showImagePlaceholder')),
-        startedAt: toDateTime(formData.get('startedAt'), originalDoc?.startedAt as string | null),
+        startedAt,
         summary: String(formData.get('summary') ?? '').trim(),
       }
     }
@@ -1016,7 +1088,8 @@ export async function saveCollectionDoc(
         })) as unknown as Record<string, unknown>)
       : null
   const data = await parseCollectionData(payload, user, collection, formData, originalDoc)
-  const draft = (collection === 'pages' || collection === 'posts') && formData.get('_status') === 'draft'
+  const draft =
+    (collection === 'pages' || collection === 'posts') && parseStatus(formData) === 'draft'
 
   if (id && id !== 'new') {
     return payload.update({
@@ -1052,13 +1125,6 @@ export async function deleteCollectionDoc(
   })
 }
 
-const demoMediaAlts = [
-  'Geöffnetes Gerätefach des TSF-W der Freiwilligen Feuerwehr Musterstadt',
-  'Feuerwehrfahrzeug vor dem Feuerwehrhaus Musterstadt',
-  'Tag der offenen Tür am Feuerwehrhaus Musterstadt',
-  'Unwettereinsatz der Freiwilligen Feuerwehr Musterstadt',
-  'Übungsabend der Freiwilligen Feuerwehr Musterstadt',
-]
 
 const cleanBasePages = [
   {
@@ -1153,28 +1219,23 @@ const cleanBasePages = [
   },
 ] as Array<Record<string, unknown> & { slug: string }>
 
-async function deleteDocsByValues({
-  collection,
-  field,
-  payload,
-  values,
-}: {
-  collection: string
-  field: string
-  payload: Payload
-  values: Array<number | string>
-}) {
-  if (values.length === 0) {
-    return 0
-  }
+const demoCollections = ['crew', 'equipment', 'events', 'faqs', 'operations', 'posts'] as const
 
+/**
+ * Deleting by matching titles or names also hits real records that happen to share
+ * a demo value. Only documents the seeder marked are removed.
+ */
+async function deleteDemoRecords(
+  payload: Payload,
+  collection: (typeof demoCollections)[number] | 'media',
+) {
   const result = await payload.find({
     collection: collection as never,
     limit: 500,
     overrideAccess: true,
     where: {
-      [field]: {
-        in: values,
+      demoSeedId: {
+        equals: DEMO_SEED_ID,
       },
     },
   })
@@ -1219,6 +1280,18 @@ async function restoreBuiltInWarningPresets(payload: Payload) {
 }
 
 async function ensureCleanBasePages(payload: Payload) {
+  const existingPages = await payload.find({
+    collection: 'pages',
+    depth: 0,
+    limit: 1,
+    overrideAccess: true,
+  })
+
+  // Clearing demo data must not resurrect pages an administrator deleted.
+  if (existingPages.totalDocs > 0) {
+    return
+  }
+
   for (const page of cleanBasePages) {
     const existing = await payload.find({
       collection: 'pages',
@@ -1251,52 +1324,19 @@ export async function clearDemoData(payload: Payload, user: User) {
     throw new Error('Keine Berechtigung zum Löschen von Demo-Daten.')
   }
 
-  const deleted: Record<string, number> = {
-    crew: await deleteDocsByValues({
-      collection: 'crew',
-      field: 'name',
-      payload,
-      values: fallbackFeedData.crew.map((item) => item.name),
-    }),
-    equipment: await deleteDocsByValues({
-      collection: 'equipment',
-      field: 'slug',
-      payload,
-      values: fallbackFeedData.equipment.map((item) => item.slug),
-    }),
-    events: await deleteDocsByValues({
-      collection: 'events',
-      field: 'title',
-      payload,
-      values: fallbackFeedData.events.map((item) => item.title),
-    }),
-    faqs: await deleteDocsByValues({
-      collection: 'faqs',
-      field: 'question',
-      payload,
-      values: fallbackFeedData.faqs.map((item) => item.question),
-    }),
-    operations: await deleteDocsByValues({
-      collection: 'operations',
-      field: 'operationNumber',
-      payload,
-      values: fallbackFeedData.operations.map((item) => item.operationNumber),
-    }),
-    posts: await deleteDocsByValues({
-      collection: 'posts',
-      field: 'title',
-      payload,
-      values: fallbackFeedData.posts.map((item) => item.title),
-    }),
+  const deleted: Record<string, number> = {}
+
+  for (const collection of demoCollections) {
+    deleted[collection] = await deleteDemoRecords(payload, collection)
   }
 
   // Existing pages have no reliable seed provenance; preserve them and customer settings.
   deleted.pages = 0
   const demoMedia = await payload.find({
     collection: 'media',
-    limit: 0,
+    limit: 200,
     overrideAccess: true,
-    where: { alt: { in: demoMediaAlts } },
+    where: { demoSeedId: { equals: DEMO_SEED_ID } },
   })
   deleted.media = 0
   for (const medium of demoMedia.docs) {
@@ -1304,6 +1344,7 @@ export async function clearDemoData(payload: Payload, user: User) {
     await payload.delete({ collection: 'media', id: medium.id, overrideAccess: true })
     deleted.media += 1
   }
+
   await restoreBuiltInWarningPresets(payload)
   await ensureDefaultPublicForms(payload)
   await ensureCleanBasePages(payload)
@@ -1449,9 +1490,9 @@ export async function sendSmtpTestEmail(
 }
 
 export async function saveWarningSettings(payload: Payload, user: User, formData: FormData) {
-  const presets = parseWarningPresets(formData)
+  const { presets, removedIds } = parseWarningPresets(formData)
   const keys = new Set<string>()
-  for (const preset of presets) {
+  for (const { preset } of presets) {
     if (
       !preset.key ||
       !preset.label ||
@@ -1481,18 +1522,42 @@ export async function saveWarningSettings(payload: Payload, user: User, formData
       req,
       user,
     })
-    for (const preset of existing.docs) {
-      if (preset.isSystemPreset === true) continue
+    const existingById = new Map(existing.docs.map((preset) => [preset.id, preset]))
+
+    // Only rows the editor explicitly removed are deleted. Presets outside the
+    // rendered page (for example the 201st record) stay untouched.
+    for (const id of removedIds) {
+      const stored = existingById.get(id)
+      if (!stored || stored.isSystemPreset === true) {
+        continue
+      }
       await payload.delete({
         collection: 'warning-presets',
-        id: preset.id,
+        id,
         overrideAccess: false,
         req,
         user,
       })
     }
 
-    for (const preset of presets) {
+    for (const { id, preset } of presets) {
+      const stored = id ? existingById.get(id) : undefined
+
+      if (stored) {
+        if (stored.isSystemPreset === true) {
+          throw new Error('System-Presets können in dieser Oberfläche nicht überschrieben werden.')
+        }
+        await payload.update({
+          collection: 'warning-presets',
+          data: { ...preset, isSystemPreset: false },
+          id: stored.id,
+          overrideAccess: false,
+          req,
+          user,
+        })
+        continue
+      }
+
       await payload.create({
         collection: 'warning-presets',
         data: { ...preset, isSystemPreset: false },

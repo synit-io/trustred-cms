@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 
 export const Faqs: CollectionConfig = {
@@ -29,5 +31,6 @@ export const Faqs: CollectionConfig = {
       name: 'category',
       type: 'text',
     },
+      demoSeedMarker,
   ],
 }

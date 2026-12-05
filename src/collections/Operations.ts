@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 import { publicOperationReadAccess } from '@/access/publicReadAccess'
 
@@ -87,5 +89,6 @@ export const Operations: CollectionConfig = {
       type: 'checkbox',
       defaultValue: true,
     },
+      demoSeedMarker,
   ],
 }

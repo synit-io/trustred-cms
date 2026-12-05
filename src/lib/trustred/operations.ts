@@ -1,5 +1,6 @@
 import type { Operation } from '@/payload-types'
 import { toPublicSlug } from '@/lib/trustred/slugify'
+import { getSiteTimeZone } from '@/lib/trustred/time'
 
 export type OperationCategory = Operation['category']
 
@@ -16,13 +17,16 @@ type OperationPathInput = Pick<Operation, 'id'> &
 function getOperationDateSlug(startedAt?: string | null) {
   if (!startedAt) return 'undatiert'
 
-  const directDate = startedAt.match(/^\d{4}-\d{2}-\d{2}/)?.[0]
-  if (directDate) return directDate
-
   const parsedDate = new Date(startedAt)
   if (Number.isNaN(parsedDate.getTime())) return 'undatiert'
 
-  return parsedDate.toISOString().slice(0, 10)
+  // The stored value is UTC. The URL speaks about the local day of the operation.
+  return new Intl.DateTimeFormat('en-CA', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: getSiteTimeZone(),
+    year: 'numeric',
+  }).format(parsedDate)
 }
 
 function getOperationLocationSlug(location?: string | null) {

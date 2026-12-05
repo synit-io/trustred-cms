@@ -60,7 +60,7 @@ export type WarningSnapshot = {
 }
 
 const DWD_USER_AGENT = 'Trustred-CMS/1.0'
-const DWD_FORECAST_TIMEOUT_MS = 8000
+const DWD_FORECAST_TIMEOUT_MS = 4000
 const REMOTE_ASSET_TIMEOUT_MS = 4000
 const WARNING_FEED_REVALIDATE_SECONDS = 900
 const FORECAST_REVALIDATE_SECONDS = 3600
@@ -103,7 +103,7 @@ async function fetchWithRetry(
     timeoutMs?: number
   } = {},
 ) {
-  const { attempts = 2, timeoutMs, ...requestInit } = init
+  const { attempts = 1, timeoutMs, ...requestInit } = init
   let lastError: unknown
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -153,13 +153,13 @@ function decodeEntities(value: string) {
     .replace(/&amp;/gi, '&')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
-    .replace(/&ouml;/g, 'oe')
-    .replace(/&Ouml;/g, 'Oe')
-    .replace(/&uuml;/g, 'ue')
-    .replace(/&Uuml;/g, 'Ue')
-    .replace(/&auml;/g, 'ae')
-    .replace(/&Auml;/g, 'Ae')
-    .replace(/&szlig;/g, 'ss')
+    .replace(/&ouml;/g, 'ö')
+    .replace(/&Ouml;/g, 'Ö')
+    .replace(/&uuml;/g, 'ü')
+    .replace(/&Uuml;/g, 'Ü')
+    .replace(/&auml;/g, 'ä')
+    .replace(/&Auml;/g, 'Ä')
+    .replace(/&szlig;/g, 'ß')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
@@ -292,7 +292,7 @@ const getCachedDwdWarnings = unstable_cache(
     const response = await fetchWithRetry(
       'https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json',
       {
-        attempts: 2,
+        attempts: 1,
         next: { revalidate: WARNING_FEED_REVALIDATE_SECONDS },
         timeoutMs: DWD_FORECAST_TIMEOUT_MS,
       },
@@ -367,7 +367,7 @@ const getCachedDwdForecastSnapshot = unstable_cache(
 
     try {
       const response = await fetchWithRetry(forecastUrl, {
-        attempts: 2,
+        attempts: 1,
         headers: {
           'user-agent': DWD_USER_AGENT,
         },
@@ -405,23 +405,15 @@ const getCachedDwdForecastSnapshot = unstable_cache(
         weatherMapUrl: resolvedWeatherMapUrl,
         wildfireMapUrl: resolvedWildfireMapUrl,
       }
-    } catch {
-      return fallbackDwdWeatherSnapshot({
-        forecastUrl,
-        provider: 'dwd',
-        regionLabel,
-        showWeatherMap: Boolean(weatherMapUrl),
-        showWildfireMap: Boolean(wildfireMapUrl),
-        sourceUrl,
-        warningMapUrl,
-        weatherMapUrl,
-        wildfireMapUrl,
-      })
+    } catch (error) {
+      // Throwing keeps unstable_cache from storing the degraded result for an hour;
+      // the caller renders the fallback for this request only.
+      throw error instanceof Error ? error : new Error('DWD forecast request failed')
     }
   },
   ['trustred-dwd-forecast-snapshot'],
   {
-    revalidate: FORECAST_REVALIDATE_SECONDS,
+    revalidate: WARNING_FEED_REVALIDATE_SECONDS,
     tags: ['trustred-warnings', 'trustred-warnings-dwd'],
   },
 )
@@ -431,7 +423,7 @@ const getCachedNinaDashboard = unstable_cache(
     const response = await fetchWithRetry(
       `https://warnung.bund.de/api31/dashboard/${encodeURIComponent(ars)}.json`,
       {
-        attempts: 2,
+        attempts: 1,
         next: { revalidate: WARNING_FEED_REVALIDATE_SECONDS },
         timeoutMs: DWD_FORECAST_TIMEOUT_MS,
       },
@@ -475,7 +467,7 @@ const getCachedNinaDetail = unstable_cache(
     const response = await fetchWithRetry(
       `https://warnung.bund.de/api31/warnings/${encodeURIComponent(id)}.json`,
       {
-        attempts: 2,
+        attempts: 1,
         next: { revalidate: WARNING_FEED_REVALIDATE_SECONDS },
         timeoutMs: DWD_FORECAST_TIMEOUT_MS,
       },
@@ -573,14 +565,21 @@ async function getDwdSnapshot(config: WarningConfig): Promise<WarningSnapshot> {
     normalizeAllowedWarningUrl(config.sourceUrl ?? config.forecastUrl, 'dwd') ??
     OFFICIAL_WARNING_SOURCE_URLS.dwd
 
-  const dwdWeather = await getCachedDwdForecastSnapshot(
-    forecastUrl,
-    String(config.regionLabel ?? 'DWD Region'),
-    sourceUrl,
-    warningMapUrl,
-    weatherMapUrl,
-    wildfireMapUrl,
-  )
+  let dwdWeather: DwdWeatherSnapshot
+  try {
+    dwdWeather = await getCachedDwdForecastSnapshot(
+      forecastUrl,
+      String(config.regionLabel ?? 'DWD Region'),
+      sourceUrl,
+      warningMapUrl,
+      weatherMapUrl,
+      wildfireMapUrl,
+    )
+  } catch {
+    dwdWeather = fallbackDwdWeatherSnapshot(config)
+  }
+
+  const forecastUnavailable = dwdWeather.updatedLabel === 'Nicht verfügbar'
 
   return {
     dwdWeather,
@@ -589,18 +588,15 @@ async function getDwdSnapshot(config: WarningConfig): Promise<WarningSnapshot> {
     note:
       entries.length === 0
         ? 'Der Feed ist erreichbar, enthält derzeit aber keine passenden Warnungen.'
-        : undefined,
+        : forecastUnavailable
+          ? 'Die Wetterdaten sind derzeit nicht abrufbar.'
+          : undefined,
     provider: 'dwd',
     regionLabel: String(config.regionLabel ?? 'DWD Region'),
     sourceUrl,
-    sourceState:
-      entries.length === 0
-        ? 'empty'
-        : dwdWeather.updatedLabel === 'Nicht verfügbar'
-          ? 'degraded'
-          : 'ok',
+    sourceState: entries.length === 0 ? 'empty' : forecastUnavailable ? 'degraded' : 'ok',
     staleAfterSeconds: WARNING_FEED_REVALIDATE_SECONDS,
-    status: dwdWeather.updatedLabel === 'Nicht verfügbar' ? 'fallback' : 'live',
+    status: forecastUnavailable ? 'fallback' : 'live',
     updatedAt: toWarningTimestamp(payload.time),
     warningFeedState: 'available',
   }

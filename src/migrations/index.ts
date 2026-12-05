@@ -3,6 +3,7 @@ import * as migration_20260828_202422_add_form_submission_fingerprint from './20
 import * as migration_20260911_195146_add_site_logo from './20260911_195146_add_site_logo'
 import * as migration_20261003_213000_encrypt_smtp_password from './20261003_213000_encrypt_smtp_password'
 import * as migration_20261004_092954_upgrade_payload_3_90_2 from './20261004_092954_upgrade_payload_3_90_2'
+import * as migration_20261205_123600_add_demo_seed_marker from './20261205_123600_add_demo_seed_marker'
 
 export const migrations = [
   {
@@ -29,5 +30,10 @@ export const migrations = [
     up: migration_20261004_092954_upgrade_payload_3_90_2.up,
     down: migration_20261004_092954_upgrade_payload_3_90_2.down,
     name: '20261004_092954_upgrade_payload_3_90_2',
+  },
+  {
+    up: migration_20261205_123600_add_demo_seed_marker.up,
+    down: migration_20261205_123600_add_demo_seed_marker.down,
+    name: '20261205_123600_add_demo_seed_marker',
   },
 ]

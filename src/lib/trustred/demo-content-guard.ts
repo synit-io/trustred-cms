@@ -1,3 +1,6 @@
+/** Marker written by the demo seeder. Only records carrying it may be cleared. */
+export const DEMO_SEED_ID = 'starter-demo-v1'
+
 export function canApplyDemoContent() {
   return process.env.TRUSTRED_ALLOW_DEMO_CONTENT === 'true'
 }

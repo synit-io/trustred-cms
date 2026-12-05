@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 import { publicEventReadAccess } from '@/access/publicReadAccess'
 import { slugField } from '@/fields/slug'
@@ -79,5 +81,6 @@ export const Events: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
     },
+      demoSeedMarker,
   ],
 }
