@@ -547,13 +547,12 @@ async function ensureGlobal(
   payload: Awaited<ReturnType<typeof getPayload>>,
   settings = defaultSiteSettings,
 ) {
-  const current = await payload.findGlobal({
+  // The Local API applies default field values even when no settings are saved.
+  const current = await payload.db.findGlobal({
     slug: 'site-settings',
-    overrideAccess: true,
   })
 
-  // Re-running the seeder must not overwrite settings an administrator configured.
-  if (String(current?.siteName ?? '').trim()) {
+  if (current?.id != null) {
     return
   }
 

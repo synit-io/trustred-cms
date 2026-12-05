@@ -105,6 +105,7 @@ npm run seed:empty
 
 This creates required globals, navigation, base pages, warning presets, and form
 infrastructure. It does not create public demo records or bundled demo media.
+Rerunning the seed command preserves saved site settings.
 
 ### Demo installation
 
