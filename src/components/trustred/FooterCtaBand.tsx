@@ -1,6 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+
+import { safeHref } from '@/lib/trustred/safe-href'
 import { useEffect, useState } from 'react'
 
 type Banner = {
@@ -79,11 +81,14 @@ export function FooterCtaBand({ banners }: { banners: Banner[] }) {
           ) : null}
         </div>
         <div className="grid min-w-56 gap-2 lg:justify-items-end">
-          <Link className="ff-btn-light" href={activeBanner.primaryHref}>
+          <Link className="ff-btn-light" href={safeHref(activeBanner.primaryHref)}>
             {activeBanner.primaryLabel}
           </Link>
           {activeBanner.secondaryHref && activeBanner.secondaryLabel ? (
-            <Link className="ff-btn-ghost ff-btn-ghost-inverse" href={activeBanner.secondaryHref}>
+            <Link
+              className="ff-btn-ghost ff-btn-ghost-inverse"
+              href={safeHref(activeBanner.secondaryHref)}
+            >
               {activeBanner.secondaryLabel}
             </Link>
           ) : null}

@@ -5,6 +5,9 @@ import { cache } from 'react'
 import { createLocalReq, type Payload } from 'payload'
 
 import { getPayloadClient } from '@/lib/trustred/cms'
+import { hasKnownClientAddress, resolveClientAddress } from '@/lib/trustred/client-address'
+import { withDeferredEmails } from '@/lib/trustred/deferred-email'
+import { consumeRateLimit } from '@/lib/trustred/rate-limit'
 import { createLexicalTextContent, readLexicalText } from '@/lib/trustred/lexical'
 import type { Form } from '@/payload-types'
 import { getPayloadSecret } from '@/lib/trustred/environment'
@@ -27,7 +30,34 @@ type PublicFormConfig = {
 const MAX_FIELD_LENGTH = 5000
 const MAX_SUBMISSION_LENGTH = 20_000
 const RATE_LIMIT_MAX_SUBMISSIONS = 5
+const RATE_LIMIT_MAX_SUBMISSIONS_PER_FORM = 30
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
+
+const GENERIC_FORM_ERROR =
+  'Das Formular konnte nicht übermittelt werden. Bitte versuche es später erneut.'
+
+/** Submission problem whose message is written for visitors and safe to show them. */
+export class PublicFormInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PublicFormInputError'
+  }
+}
+
+export type PublicFormState = { error?: string }
+
+/**
+ * Maps a failed submission to form state. Anything that is not an explicit
+ * visitor-facing message stays hidden behind a generic text, so database or
+ * configuration failures do not leak into the page.
+ */
+export function toPublicFormError(error: unknown): PublicFormState {
+  if (error instanceof PublicFormInputError) {
+    return { error: error.message }
+  }
+
+  return { error: GENERIC_FORM_ERROR }
+}
 
 const defaultPublicForms: Record<PublicFormKey, PublicFormConfig> = {
   contact: {
@@ -145,8 +175,8 @@ async function ensurePublicForm(payload: Payload, key: PublicFormKey) {
     collection: 'forms',
     limit: 1,
     where: {
-      title: {
-        equals: config.title,
+      presetKey: {
+        equals: key,
       },
     },
   })
@@ -155,12 +185,33 @@ async function ensurePublicForm(payload: Payload, key: PublicFormKey) {
     return existing.docs[0] as Form
   }
 
+  // Upgrade path: earlier versions matched the built-in forms by their editable
+  // title. Adopt that document once instead of creating a duplicate.
+  const legacy = await payload.find({
+    collection: 'forms',
+    limit: 1,
+    where: {
+      title: {
+        equals: config.title,
+      },
+    },
+  })
+
+  if (legacy.docs[0]) {
+    return (await payload.update({
+      collection: 'forms',
+      data: { presetKey: key },
+      id: legacy.docs[0].id,
+    })) as Form
+  }
+
   return (await payload.create({
     collection: 'forms',
     data: {
       confirmationMessage: createLexicalTextContent(config.successMessage),
       confirmationType: 'message',
       fields: config.fields,
+      presetKey: key,
       submitButtonLabel: config.submitButtonLabel,
       title: config.title,
     },
@@ -238,7 +289,7 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
           id: reference.id,
         })
   const entries = validatePublicFormSubmission(form.fields ?? [], formData)
-  const requestFingerprint = await getRequestFingerprint()
+  const { address, fingerprint: requestFingerprint } = await getRequestFingerprint()
   const req = await createLocalReq({}, payload)
   const transactionID = await payload.db.beginTransaction({ behavior: 'immediate' })
   if (transactionID === null) {
@@ -266,21 +317,47 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
       },
     })
 
-    if (recentSubmissions.totalDocs >= RATE_LIMIT_MAX_SUBMISSIONS) {
-      throw new Error('Zu viele Formularanfragen. Bitte versuche es später erneut.')
+    if (
+      hasKnownClientAddress(address) &&
+      recentSubmissions.totalDocs >= RATE_LIMIT_MAX_SUBMISSIONS
+    ) {
+      throw new PublicFormInputError('Zu viele Formularanfragen. Bitte versuche es später erneut.')
     }
 
-    await payload.create({
-      collection: 'form-submissions',
-      data: {
-        form: form.id,
-        requestFingerprint,
-        submissionData: entries,
-      },
-      overrideAccess: true,
-      req,
-    })
+    const perFormLimit = consumeRateLimit(
+      `public-form:${form.id}`,
+      RATE_LIMIT_MAX_SUBMISSIONS_PER_FORM,
+      RATE_LIMIT_WINDOW_MS,
+    )
+    if (!perFormLimit.allowed) {
+      throw new PublicFormInputError(
+        `Zu viele Formularanfragen. Bitte in ${Math.ceil(perFormLimit.retryAfterSeconds / 60)} Minuten erneut versuchen.`,
+      )
+    }
+
+    // The plugin sends the notification e-mails in an afterChange hook, which runs
+    // while this transaction is open. Defer them until the write has committed.
+    const deferred = await withDeferredEmails(() =>
+      payload.create({
+        collection: 'form-submissions',
+        data: {
+          form: form.id,
+          requestFingerprint,
+          submissionData: entries,
+        },
+        overrideAccess: true,
+        req,
+      }),
+    )
+
     await payload.db.commitTransaction(transactionID)
+
+    try {
+      await deferred.deliver()
+    } catch (error) {
+      // The submission is stored already; losing the notification must not fail it.
+      payload.logger.error({ err: error }, 'Form notification e-mail could not be sent')
+    }
   } catch (error) {
     await payload.db.rollbackTransaction(transactionID)
     throw error
@@ -308,7 +385,7 @@ export function validatePublicFormSubmission(
     const label = field.label || field.name
 
     if (field.required && !value) {
-      throw new Error(`${label} ist ein Pflichtfeld.`)
+      throw new PublicFormInputError(`${label} ist ein Pflichtfeld.`)
     }
 
     if (!value) {
@@ -316,22 +393,22 @@ export function validatePublicFormSubmission(
     }
 
     if (value.length > MAX_FIELD_LENGTH) {
-      throw new Error(`${label} ist zu lang.`)
+      throw new PublicFormInputError(`${label} ist zu lang.`)
     }
 
     if (field.blockType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      throw new Error(`${label} enthält keine gültige E-Mail-Adresse.`)
+      throw new PublicFormInputError(`${label} enthält keine gültige E-Mail-Adresse.`)
     }
 
     if (field.blockType === 'number' && !Number.isFinite(Number(value))) {
-      throw new Error(`${label} enthält keine gültige Zahl.`)
+      throw new PublicFormInputError(`${label} enthält keine gültige Zahl.`)
     }
 
     if (
       field.blockType === 'select' &&
       !(field.options ?? []).some((option) => option.value === value)
     ) {
-      throw new Error(`${label} enthält keine gültige Auswahl.`)
+      throw new PublicFormInputError(`${label} enthält keine gültige Auswahl.`)
     }
 
     totalLength += value.length
@@ -340,7 +417,7 @@ export function validatePublicFormSubmission(
   })
 
   if (totalLength > MAX_SUBMISSION_LENGTH) {
-    throw new Error('Formularinhalt ist zu lang.')
+    throw new PublicFormInputError('Formularinhalt ist zu lang.')
   }
 
   return entries
@@ -356,9 +433,11 @@ function normalizeFieldValue(field: PublicInputField, formData: FormData) {
 
 async function getRequestFingerprint() {
   const requestHeaders = await headers()
-  const forwardedFor = requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
-  const clientAddress = forwardedFor || requestHeaders.get('x-real-ip') || 'unknown'
+  const address = resolveClientAddress(requestHeaders)
   const secret = getPayloadSecret()
 
-  return createHmac('sha256', secret).update(clientAddress).digest('hex')
+  return {
+    address,
+    fingerprint: createHmac('sha256', secret).update(address).digest('hex'),
+  }
 }

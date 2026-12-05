@@ -20,14 +20,15 @@ describe('warning provider fallback', () => {
         : { dwdRegionIds: [{ regionId: '123' }] }),
     })
 
+    // Keep transport errors out of the public warning snapshot.
     expect(snapshot).toMatchObject({
       entries: [],
-      note: 'provider unavailable',
       provider,
       sourceState: 'degraded',
       status: 'error',
       warningFeedState: 'unavailable',
     })
     expect(snapshot?.updatedAt).toBeUndefined()
+    expect(String(snapshot?.note ?? '')).not.toContain('provider unavailable')
   })
 })

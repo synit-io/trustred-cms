@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
+import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { FormBuilderEditor } from '@/components/trustred/editorial/FormBuilderEditor'
 import {
   deleteEditorialForm,
@@ -27,6 +28,8 @@ export default async function ManageFormEditorPage({ params }: Props) {
   if (!permissions.canAccessContent) {
     redirect('/manage')
   }
+
+  const canManageSettings = userHasRole(user, trustredRoles.settings)
 
   const doc = isNew
     ? null
@@ -74,7 +77,8 @@ export default async function ManageFormEditorPage({ params }: Props) {
           <p className="ff-kicker">Form Builder</p>
           <h2 className="text-3xl">{isNew ? 'Neues Formular' : doc?.title}</h2>
           <p className="mt-3 max-w-3xl text-neutral-700">
-            Dieses Formular kann anschließend in Seiten-Blöcken als individuelles Payload-Formular ausgewählt werden.
+            Dieses Formular kann anschließend in Seiten-Blöcken als individuelles Payload-Formular
+            ausgewählt werden.
           </p>
         </div>
         <Link className="ff-btn-ghost" href="/manage/forms">
@@ -87,22 +91,40 @@ export default async function ManageFormEditorPage({ params }: Props) {
           <div className="ff-form-grid">
             <label>
               Titel
-              <input className="ff-input" defaultValue={String(doc?.title ?? '')} name="title" required />
+              <input
+                className="ff-input"
+                defaultValue={String(doc?.title ?? '')}
+                name="title"
+                required
+              />
             </label>
             <label>
               Submit-Button Label
-              <input className="ff-input" defaultValue={String(doc?.submitButtonLabel ?? '')} name="submitButtonLabel" />
+              <input
+                className="ff-input"
+                defaultValue={String(doc?.submitButtonLabel ?? '')}
+                name="submitButtonLabel"
+              />
             </label>
             <label>
               Bestätigungsart
-              <select className="ff-input" defaultValue={String(doc?.confirmationType ?? 'message')} name="confirmationType">
+              <select
+                className="ff-input"
+                defaultValue={String(doc?.confirmationType ?? 'message')}
+                name="confirmationType"
+              >
                 <option value="message">Nachricht auf der Seite</option>
                 <option value="redirect">Redirect</option>
               </select>
             </label>
             <label>
               Redirect-URL
-              <input className="ff-input" defaultValue={String(doc?.redirect?.url ?? '')} name="redirectUrl" placeholder="/danke" />
+              <input
+                className="ff-input"
+                defaultValue={String(doc?.redirect?.url ?? '')}
+                name="redirectUrl"
+                placeholder="/danke"
+              />
             </label>
             <label className="md:col-span-2">
               Bestätigungsnachricht
@@ -117,7 +139,8 @@ export default async function ManageFormEditorPage({ params }: Props) {
         </section>
 
         <FormBuilderEditor
-          initialEmails={getEditableFormEmails(doc?.emails)}
+          canManageEmails={canManageSettings}
+          initialEmails={canManageSettings ? getEditableFormEmails(doc?.emails) : []}
           initialFields={getEditableFormFields(doc?.fields)}
         />
 
@@ -126,7 +149,7 @@ export default async function ManageFormEditorPage({ params }: Props) {
             <button className="ff-btn-accent" type="submit">
               Speichern
             </button>
-            {!isNew ? (
+            {!isNew && canManageSettings ? (
               <button className="ff-btn-danger" formAction={deleteAction} type="submit">
                 Löschen
               </button>

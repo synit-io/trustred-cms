@@ -22,6 +22,16 @@ type FeedSource = 'crew' | 'equipment' | 'events' | 'faqs' | 'operations' | 'pos
 
 const pageDepth = 1
 
+/** `/team/12abc` must be a miss, not crew member 12. */
+function parseStrictNumericId(value: number | string) {
+  const normalized = String(value ?? '').trim()
+  if (!/^\d+$/.test(normalized)) {
+    return null
+  }
+
+  return Number(normalized)
+}
+
 function withResolvedPageSlug(page: Page) {
   return {
     ...page,
@@ -69,6 +79,7 @@ async function getNavigationItems(payload: Awaited<ReturnType<typeof getPayloadC
     collection: 'pages',
     depth: 0,
     limit: 200,
+    overrideAccess: false,
     select: {
       breadcrumbs: true,
       navigationLabel: true,
@@ -82,10 +93,7 @@ async function getNavigationItems(payload: Awaited<ReturnType<typeof getPayloadC
       and: [
         { showInNavigation: { not_equals: false } },
         {
-          or: [
-            { _status: { equals: 'published' } },
-            { _status: { exists: false } },
-          ],
+          or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
         },
       ],
     },
@@ -153,67 +161,65 @@ export const getSiteSettings = cache(async () => {
 })
 
 export const getWarningSettings = cache(async () => {
+  const builtIn = getBuiltInWarningPresets()
+
   try {
     const payload = await getPayloadClient()
     const presets = await payload.find({
       collection: 'warning-presets',
       limit: 200,
+      overrideAccess: false,
       sort: 'label',
     })
 
-    return normalizeWarningPresets(presets.docs as WarningPreset[])
+    const byKey = new Map<string, WarningPreset>()
+    for (const preset of builtIn) {
+      byKey.set(preset.key, preset as WarningPreset)
+    }
+    for (const preset of presets.docs as WarningPreset[]) {
+      byKey.set(preset.key, preset)
+    }
+
+    // Stored presets win, but a custom entry can never hide the built-ins.
+    return normalizeWarningPresets([...byKey.values()])
   } catch {
-    return getBuiltInWarningPresets()
+    return builtIn
   }
 })
 
 export const getPageBySlug = cache(async (slug: string) => {
   const normalizedPath = slug === 'home' ? '/' : normalizePublicPath(slug)
   const pathSegments = normalizedPath.split('/').filter(Boolean)
-  const normalizedSlug = pathSegments[0] ?? 'home'
-  const pageIdentity: Where =
-    pathSegments.length <= 1
-      ? {
-          or: [
-            { slug: { equals: normalizedSlug } },
-            { 'breadcrumbs.url': { equals: normalizedPath } },
-          ],
-        }
-      : { 'breadcrumbs.url': { equals: normalizedPath } }
+  const lastSegment = pathSegments[pathSegments.length - 1] ?? 'home'
 
   const payload = await getPayloadClient()
   const result = await payload.find({
     collection: 'pages',
     depth: pageDepth,
-    limit: 1,
+    limit: 100,
+    overrideAccess: false,
     where: {
       and: [
         {
-          ...pageIdentity,
+          or: [
+            { slug: { equals: lastSegment } },
+            { 'breadcrumbs.url': { equals: normalizedPath } },
+          ],
         },
         {
-          or: [
-            {
-              _status: {
-                equals: 'published',
-              },
-            },
-            {
-              _status: {
-                exists: false,
-              },
-            },
-          ],
+          or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
         },
       ],
     },
   })
 
-  if (result.docs[0]) {
-    return withResolvedPageSlug(result.docs[0] as Page)
-  }
+  // A page can match the slug or carry the path in an earlier breadcrumb entry.
+  // Only the page's own resolved path is allowed to answer the request.
+  const match = (result.docs as Page[])
+    .map(withResolvedPageSlug)
+    .find((page) => getPagePath(page) === normalizedPath)
 
-  return null
+  return match ?? null
 })
 
 export const getFeedItems = cache(async (source: FeedSource, limit: number) => {
@@ -221,7 +227,14 @@ export const getFeedItems = cache(async (source: FeedSource, limit: number) => {
   const result = await payload.find({
     collection: source,
     limit,
-    sort: source === 'operations' ? '-startedAt' : '-updatedAt',
+    sort:
+      source === 'operations'
+        ? '-startedAt'
+        : source === 'posts'
+          ? // Posts can be published without an explicit date; creation time keeps
+            // the order stable for those.
+            ['-publishedAt', '-createdAt']
+          : '-updatedAt',
     where:
       source === 'operations'
         ? {
@@ -246,6 +259,7 @@ export const getPublicOperations = cache(async () => {
   const result = await payload.find({
     collection: 'operations',
     limit: 100,
+    overrideAccess: false,
     sort: '-startedAt',
     where: {
       or: [{ isPublic: { equals: true } }, { isPublic: { exists: false } }],
@@ -267,6 +281,7 @@ export const getPublicOperationById = cache(async (id: string) => {
   const result = await payload.find({
     collection: 'operations',
     limit: 1,
+    overrideAccess: false,
     where: {
       and: [
         { id: { equals: numericId } },
@@ -283,7 +298,8 @@ export const getPublicPosts = cache(async () => {
   const result = await payload.find({
     collection: 'posts',
     limit: 100,
-    sort: '-publishedAt',
+    overrideAccess: false,
+    sort: ['-publishedAt', '-createdAt'],
     where: {
       or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
     },
@@ -305,12 +321,14 @@ export const getPublicEvents = cache(async (): Promise<PayloadEvent[]> => {
     payload.find({
       collection: 'events',
       limit: 100,
+      overrideAccess: false,
       sort: 'startsAt',
       where: { and: [{ visibility: { equals: 'public' } }, availability] },
     }),
     payload.find({
       collection: 'events',
       limit: 100,
+      overrideAccess: false,
       sort: '-startsAt',
       where: {
         and: [
@@ -326,7 +344,9 @@ export const getPublicEvents = cache(async (): Promise<PayloadEvent[]> => {
     }),
   ])
 
-  return [...upcoming.docs, ...archived.docs].map((item) => withResolvedEventSlug(item as PayloadEvent))
+  return [...upcoming.docs, ...archived.docs].map((item) =>
+    withResolvedEventSlug(item as PayloadEvent),
+  )
 })
 
 export const getPublicArchivedEvents = cache(async (page = 1) => {
@@ -336,6 +356,7 @@ export const getPublicArchivedEvents = cache(async (page = 1) => {
   const result = await payload.find({
     collection: 'events',
     limit: 25,
+    overrideAccess: false,
     page: requestedPage,
     sort: '-startsAt',
     where: {
@@ -364,6 +385,7 @@ export const getPublicPostBySlug = cache(async (slug: string) => {
   const result = await payload.find({
     collection: 'posts',
     limit: 1,
+    overrideAccess: false,
     where: {
       and: [
         { slug: { equals: normalizedSlug } },
@@ -380,7 +402,10 @@ export const getPublicPostBySlug = cache(async (slug: string) => {
 
   const legacyResult = await payload.find({
     collection: 'posts',
+    depth: 0,
     limit: 200,
+    overrideAccess: false,
+    select: { slug: true, title: true },
     where: {
       or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
     },
@@ -399,6 +424,7 @@ export const getPublicEventBySlug = cache(async (slug: string): Promise<PayloadE
   const result = await payload.find({
     collection: 'events',
     limit: 1,
+    overrideAccess: false,
     where: {
       and: [{ slug: { equals: normalizedSlug } }, { visibility: { equals: 'public' } }],
     },
@@ -410,7 +436,10 @@ export const getPublicEventBySlug = cache(async (slug: string): Promise<PayloadE
 
   const legacyResult = await payload.find({
     collection: 'events',
+    depth: 0,
     limit: 200,
+    overrideAccess: false,
+    select: { slug: true, title: true },
     where: {
       visibility: { equals: 'public' },
     },
@@ -428,6 +457,7 @@ export const getPublicEquipment = cache(async () => {
   const result = await payload.find({
     collection: 'equipment',
     limit: 100,
+    overrideAccess: false,
     sort: 'name',
   })
 
@@ -440,6 +470,7 @@ export const getPublicEquipmentBySlug = cache(async (slug: string) => {
   const result = await payload.find({
     collection: 'equipment',
     limit: 1,
+    overrideAccess: false,
     where: {
       slug: { equals: normalizedSlug },
     },
@@ -451,7 +482,10 @@ export const getPublicEquipmentBySlug = cache(async (slug: string) => {
 
   const legacyResult = await payload.find({
     collection: 'equipment',
+    depth: 0,
     limit: 200,
+    overrideAccess: false,
+    select: { name: true, slug: true },
     sort: 'name',
   })
 
@@ -463,9 +497,9 @@ export const getPublicEquipmentBySlug = cache(async (slug: string) => {
 })
 
 export const getPublicEquipmentById = cache(async (id: number | string) => {
-  const numericId = typeof id === 'number' ? id : Number.parseInt(String(id), 10)
+  const numericId = parseStrictNumericId(id)
 
-  if (!Number.isFinite(numericId)) {
+  if (numericId === null) {
     return null
   }
 
@@ -473,6 +507,7 @@ export const getPublicEquipmentById = cache(async (id: number | string) => {
   const result = await payload.find({
     collection: 'equipment',
     limit: 1,
+    overrideAccess: false,
     where: { id: { equals: numericId } },
   })
 
@@ -484,6 +519,7 @@ export const getPublicCrew = cache(async () => {
   const result = await payload.find({
     collection: 'crew',
     limit: 100,
+    overrideAccess: false,
     sort: 'name',
   })
 
@@ -491,9 +527,9 @@ export const getPublicCrew = cache(async () => {
 })
 
 export const getPublicCrewById = cache(async (id: string) => {
-  const numericId = Number.parseInt(id, 10)
+  const numericId = parseStrictNumericId(id)
 
-  if (!Number.isFinite(numericId)) {
+  if (numericId === null) {
     return null
   }
 
@@ -501,6 +537,7 @@ export const getPublicCrewById = cache(async (id: string) => {
   const result = await payload.find({
     collection: 'crew',
     limit: 1,
+    overrideAccess: false,
     where: { id: { equals: numericId } },
   })
 
@@ -512,6 +549,7 @@ export const getPublicFaqs = cache(async () => {
   const result = await payload.find({
     collection: 'faqs',
     limit: 200,
+    overrideAccess: false,
     sort: 'question',
   })
 
@@ -519,9 +557,9 @@ export const getPublicFaqs = cache(async () => {
 })
 
 export const getPublicFaqById = cache(async (id: string) => {
-  const numericId = Number.parseInt(id, 10)
+  const numericId = parseStrictNumericId(id)
 
-  if (!Number.isFinite(numericId)) {
+  if (numericId === null) {
     return null
   }
 
@@ -529,6 +567,7 @@ export const getPublicFaqById = cache(async (id: string) => {
   const result = await payload.find({
     collection: 'faqs',
     limit: 1,
+    overrideAccess: false,
     where: { id: { equals: numericId } },
   })
 

@@ -11,7 +11,7 @@ export const WarningPresets: CollectionConfig = {
   access: {
     create: hasRole(trustredRoles.warnings),
     delete: hasRole(trustredRoles.warnings),
-    read: hasRole(trustredRoles.warnings),
+    read: hasRole(trustredRoles.anyEditorial),
     update: hasRole(trustredRoles.warnings),
   },
   fields: [

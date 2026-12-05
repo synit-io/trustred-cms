@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { handleEndpoints } from 'payload'
 
 import { getPayloadClient } from '@/lib/trustred/cms'
+import { logAuthEvent } from '@/lib/trustred/audit-logging'
+import { clearSessionCookie, sessionCookieIsSecure } from '@/lib/trustred/session-cookie'
 import { isSameOriginRequest } from '@/lib/trustred/request-security'
 
 export async function POST(request: Request) {
@@ -27,18 +29,10 @@ export async function POST(request: Request) {
         { status: logoutResponse.status },
       )
     }
+    logAuthEvent(payload, 'logout', { actorId: user.id })
   }
   const requestUrl = new URL(request.url)
-  const secureCookie = process.env.NODE_ENV === 'production' && requestUrl.protocol === 'https:'
   const response = NextResponse.json({ ok: true })
-  response.cookies.set({
-    httpOnly: true,
-    maxAge: 0,
-    name: 'payload-token',
-    path: '/',
-    sameSite: 'lax',
-    secure: secureCookie,
-    value: '',
-  })
+  clearSessionCookie(response, sessionCookieIsSecure({ headers: request.headers, url: requestUrl }))
   return response
 }

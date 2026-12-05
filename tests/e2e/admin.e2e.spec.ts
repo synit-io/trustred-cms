@@ -36,7 +36,7 @@ test.describe('Admin Panel', () => {
   test('keeps successful SMTP status redirects outside error handling', async () => {
     await page.goto('http://localhost:3000/manage/settings')
     await page.getByRole('button', { name: 'Verbindung testen' }).click()
-    await expect(page).toHaveURL(/smtpStatus=warning/)
+    await expect(page).toHaveURL((url) => url.searchParams.get('status') === 'smtp_skipped')
     await expect(
       page.getByText('Es wurde keine Testmail versendet.', { exact: false }),
     ).toBeVisible()

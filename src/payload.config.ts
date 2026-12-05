@@ -5,11 +5,11 @@ import { seoPlugin } from '@payloadcms/plugin-seo'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { s3Storage } from '@payloadcms/storage-s3'
 import path from 'path'
-import { APIError, buildConfig } from 'payload'
+import { APIError, buildConfig, type FieldAccess } from 'payload'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 
-import { hasRole, trustredRoles } from './access/hasRole'
+import { hasRole, trustredRoles, userHasRole } from './access/hasRole'
 import { Crew } from './collections/Crew'
 import { Equipment } from './collections/Equipment'
 import { Events } from './collections/Events'
@@ -23,10 +23,18 @@ import { Posts } from './collections/Posts'
 import { SiteSettings } from './globals/SiteSettings'
 import { SetupState } from './globals/SetupState'
 import { runtimeSMTPAdapter } from './lib/trustred/runtime-email-adapter'
-import { getPayloadSecret, getPublicOrigin, validateStorageEnvironment } from './lib/trustred/environment'
+import {
+  getPayloadSecret,
+  getPublicOrigin,
+  validateStorageEnvironment,
+} from './lib/trustred/environment'
 import { getSiteTimeZone } from './lib/trustred/time'
 import { auditLogging } from './lib/trustred/audit-logging'
 import { findDuplicateFormFieldName } from './lib/trustred/form-field-names'
+import type { User } from './payload-types'
+
+const settingsOnlyFieldAccess: FieldAccess = ({ req }) =>
+  userHasRole(req.user as User | null | undefined, trustredRoles.settings)
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -144,19 +152,52 @@ export default buildConfig({
       formOverrides: {
         access: {
           create: hasRole(trustredRoles.content),
-          delete: hasRole(trustredRoles.content),
+          // Deleting a form removes its notification routing together with the
+          // submissions it already received, so it needs settings access.
+          delete: hasRole(trustredRoles.settings),
           read: hasRole(trustredRoles.content),
           update: hasRole(trustredRoles.content),
         },
-        hooks: {
-          beforeValidate: [({ data }) => {
-            if (!Array.isArray(data?.fields)) return data
-            const duplicate = findDuplicateFormFieldName(data.fields)
-            if (duplicate) {
-              throw new APIError(`Duplicate form field name: ${duplicate}`, 400)
+        fields: ({ defaultFields }) => [
+          // Only settings roles may change where notifications are delivered.
+          ...defaultFields.map((field) => {
+            if (field.type === 'array' && field.name === 'emails') {
+              return {
+                ...field,
+                access: {
+                  ...field.access,
+                  create: settingsOnlyFieldAccess,
+                  update: settingsOnlyFieldAccess,
+                },
+              }
             }
-            return data
-          }],
+
+            return field
+          }),
+          {
+            name: 'presetKey',
+            type: 'text',
+            admin: {
+              hidden: true,
+              readOnly: true,
+            },
+            index: true,
+            // Built-in contact and join forms are addressed by this key, so renaming
+            // a form in the editor no longer detaches it from the public page.
+            unique: true,
+          },
+        ],
+        hooks: {
+          beforeValidate: [
+            ({ data }) => {
+              if (!Array.isArray(data?.fields)) return data
+              const duplicate = findDuplicateFormFieldName(data.fields)
+              if (duplicate) {
+                throw new APIError(`Duplicate form field name: ${duplicate}`, 400)
+              }
+              return data
+            },
+          ],
         },
       },
       formSubmissionOverrides: {

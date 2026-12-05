@@ -18,7 +18,18 @@ import {
   saveCollectionDoc,
   toFormValue,
 } from '@/lib/trustred/editorial'
-import type { Crew, Equipment, Event as PayloadEvent, Faq, Form, Media, Operation, Page, Post, WarningPreset } from '@/payload-types'
+import type {
+  Crew,
+  Equipment,
+  Event as PayloadEvent,
+  Faq,
+  Form,
+  Media,
+  Operation,
+  Page,
+  Post,
+  WarningPreset,
+} from '@/payload-types'
 
 type MediaOption = {
   alt: string
@@ -131,8 +142,16 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
 
   const config = editorialCollections[collectionSlug]
   const isNew = id === 'new'
+  const numericId = Number(id)
+
+  if (!isNew && (!Number.isSafeInteger(numericId) || numericId <= 0 || String(numericId) !== id)) {
+    notFound()
+  }
+
   const [doc, mediaLibrary] = await Promise.all([
-    isNew ? Promise.resolve(null) : loadCollectionDocById(payload, user, collectionSlug, Number(id)),
+    isNew
+      ? Promise.resolve(null)
+      : loadCollectionDocById(payload, user, collectionSlug, numericId).catch(() => null),
     payload.find({
       collection: 'media',
       limit: 100,
@@ -141,6 +160,10 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
       user,
     }),
   ])
+  if (!isNew && !doc) {
+    notFound()
+  }
+
   const mediaOptions = mediaLibrary.docs.map((item) => ({
     alt: item.alt,
     category: item.category,
@@ -192,21 +215,68 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
       ) : null}
 
       {collectionSlug === 'pages' ? (
-        <PageEditorForm deleteAction={deleteAction} doc={doc as Page | null} isNew={isNew} mediaOptions={mediaOptions} saveAction={saveAction} />
+        <PageEditorForm
+          canDelete={permissions.canDeletePages}
+          deleteAction={deleteAction}
+          doc={doc as Page | null}
+          isNew={isNew}
+          mediaOptions={mediaOptions}
+          saveAction={saveAction}
+        />
       ) : collectionSlug === 'posts' ? (
-        <PostEditorForm deleteAction={deleteAction} doc={doc as Post | null} isNew={isNew} mediaOptions={mediaOptions} saveAction={saveAction} />
+        <PostEditorForm
+          deleteAction={deleteAction}
+          doc={doc as Post | null}
+          isNew={isNew}
+          mediaOptions={mediaOptions}
+          saveAction={saveAction}
+        />
       ) : collectionSlug === 'events' ? (
-        <EventEditorForm deleteAction={deleteAction} doc={doc as PayloadEvent | null} isNew={isNew} mediaOptions={mediaOptions} saveAction={saveAction} />
+        <EventEditorForm
+          deleteAction={deleteAction}
+          doc={doc as PayloadEvent | null}
+          isNew={isNew}
+          mediaOptions={mediaOptions}
+          saveAction={saveAction}
+        />
       ) : collectionSlug === 'operations' ? (
-        <OperationEditorForm deleteAction={deleteAction} doc={doc as Operation | null} isNew={isNew} mediaOptions={mediaOptions} saveAction={saveAction} />
+        <OperationEditorForm
+          deleteAction={deleteAction}
+          doc={doc as Operation | null}
+          isNew={isNew}
+          mediaOptions={mediaOptions}
+          saveAction={saveAction}
+        />
       ) : collectionSlug === 'crew' ? (
-        <CrewEditorForm deleteAction={deleteAction} doc={doc as Crew | null} isNew={isNew} mediaOptions={mediaOptions} saveAction={saveAction} />
+        <CrewEditorForm
+          deleteAction={deleteAction}
+          doc={doc as Crew | null}
+          isNew={isNew}
+          mediaOptions={mediaOptions}
+          saveAction={saveAction}
+        />
       ) : collectionSlug === 'equipment' ? (
-        <EquipmentEditorForm deleteAction={deleteAction} doc={doc as Equipment | null} isNew={isNew} mediaOptions={mediaOptions} saveAction={saveAction} />
+        <EquipmentEditorForm
+          deleteAction={deleteAction}
+          doc={doc as Equipment | null}
+          isNew={isNew}
+          mediaOptions={mediaOptions}
+          saveAction={saveAction}
+        />
       ) : collectionSlug === 'faqs' ? (
-        <FaqEditorForm deleteAction={deleteAction} doc={doc as Faq | null} isNew={isNew} saveAction={saveAction} />
+        <FaqEditorForm
+          deleteAction={deleteAction}
+          doc={doc as Faq | null}
+          isNew={isNew}
+          saveAction={saveAction}
+        />
       ) : (
-        <GenericEditorForm collectionSlug={collectionSlug} deleteAction={deleteAction} doc={doc} isNew={isNew} />
+        <GenericEditorForm
+          collectionSlug={collectionSlug}
+          deleteAction={deleteAction}
+          doc={doc}
+          isNew={isNew}
+        />
       )}
     </div>
   )
@@ -230,14 +300,26 @@ function GenericEditorForm({
       action={async (formData) => {
         'use server'
         const { payload, user } = await requireEditorialContext()
-        await saveCollectionDoc(payload, user, collectionSlug, isNew ? 'new' : String(doc?.id ?? ''), formData)
+        await saveCollectionDoc(
+          payload,
+          user,
+          collectionSlug,
+          isNew ? 'new' : String(doc?.id ?? ''),
+          formData,
+        )
         redirect(`/manage/content/${collectionSlug}`)
       }}
       className="ff-card"
     >
       <div className="ff-form-grid">
         {config.fields.map((field) => {
-          const value = doc ? toFormValue(field.type, doc[field.name]) : field.type === 'json' ? '[]' : field.type === 'checkbox' ? false : ''
+          const value = doc
+            ? toFormValue(field.type, doc[field.name])
+            : field.type === 'json'
+              ? '[]'
+              : field.type === 'checkbox'
+                ? false
+                : ''
 
           if (field.type === 'textarea' || field.type === 'json' || field.type === 'lines') {
             return (
@@ -305,12 +387,14 @@ function GenericEditorForm({
 }
 
 async function PageEditorForm({
+  canDelete,
   deleteAction,
   doc,
   isNew,
   mediaOptions,
   saveAction,
 }: {
+  canDelete: boolean
   deleteAction: () => Promise<void>
   doc: Page | null
   isNew: boolean
@@ -359,15 +443,29 @@ async function PageEditorForm({
         <div className="ff-form-grid">
           <label>
             Titel
-            <input className="ff-input" defaultValue={String(doc?.title ?? '')} name="title" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.title ?? '')}
+              name="title"
+              required
+            />
           </label>
           <label>
             Slug
-            <input className="ff-input" defaultValue={String(doc?.slug ?? '')} name="slug" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.slug ?? '')}
+              name="slug"
+              required
+            />
           </label>
           <label>
             Navigationslabel
-            <input className="ff-input" defaultValue={String(doc?.navigationLabel ?? '')} name="navigationLabel" />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.navigationLabel ?? '')}
+              name="navigationLabel"
+            />
           </label>
           <label>
             Navigationsreihenfolge
@@ -381,17 +479,30 @@ async function PageEditorForm({
           </label>
           <label>
             Status
-            <select className="ff-input" defaultValue={String(doc?._status ?? 'draft')} name="_status">
+            <select
+              className="ff-input"
+              defaultValue={String(doc?._status ?? 'draft')}
+              name="_status"
+            >
               <option value="draft">Entwurf</option>
               <option value="published">Veröffentlicht</option>
             </select>
           </label>
           <label>
             Kurzbeschreibung
-            <textarea className="ff-input" defaultValue={String(doc?.summary ?? '')} name="summary" rows={5} />
+            <textarea
+              className="ff-input"
+              defaultValue={String(doc?.summary ?? '')}
+              name="summary"
+              rows={5}
+            />
           </label>
           <label className="inline-flex items-center gap-2">
-            <input defaultChecked={Boolean(doc?.showInNavigation ?? true)} name="showInNavigation" type="checkbox" />
+            <input
+              defaultChecked={Boolean(doc?.showInNavigation ?? true)}
+              name="showInNavigation"
+              type="checkbox"
+            />
             In Navigation anzeigen
           </label>
         </div>
@@ -411,7 +522,7 @@ async function PageEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
+          {!isNew && canDelete ? (
             <button className="ff-btn-danger" formAction={deleteAction} type="submit">
               Löschen
             </button>
@@ -441,19 +552,38 @@ function EquipmentEditorForm({
         <div className="ff-form-grid">
           <label>
             Name
-            <input className="ff-input" defaultValue={String(doc?.name ?? '')} name="name" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.name ?? '')}
+              name="name"
+              required
+            />
           </label>
           <label>
             Slug
-            <input className="ff-input" defaultValue={String(doc?.slug ?? '')} name="slug" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.slug ?? '')}
+              name="slug"
+              required
+            />
           </label>
           <label>
             Funkrufname
-            <input className="ff-input" defaultValue={String(doc?.callSign ?? '')} name="callSign" />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.callSign ?? '')}
+              name="callSign"
+            />
           </label>
           <label>
             Zusammenfassung
-            <textarea className="ff-input" defaultValue={String(doc?.summary ?? '')} name="summary" rows={6} />
+            <textarea
+              className="ff-input"
+              defaultValue={String(doc?.summary ?? '')}
+              name="summary"
+              rows={6}
+            />
           </label>
         </div>
         <div className="mt-6">
@@ -474,7 +604,12 @@ function EquipmentEditorForm({
       </section>
 
       <section className="ff-card">
-        <EquipmentFactsEditor initialFacts={(doc?.facts ?? []).map((fact) => ({ label: fact.label, value: fact.value }))} />
+        <EquipmentFactsEditor
+          initialFacts={(doc?.facts ?? []).map((fact) => ({
+            label: fact.label,
+            value: fact.value,
+          }))}
+        />
       </section>
 
       <section className="ff-card grid gap-4">
@@ -482,7 +617,8 @@ function EquipmentEditorForm({
           <p className="ff-kicker">Einsatzwert</p>
           <h3 className="text-2xl">Taktische Schwerpunkte</h3>
           <p className="mt-3 text-sm leading-7 text-neutral-700">
-            Diese Karten erscheinen als eigener Abschnitt auf der Technik-Detailseite und sollten den praktischen Nutzen des Fahrzeugs oder Geräts beschreiben.
+            Diese Karten erscheinen als eigener Abschnitt auf der Technik-Detailseite und sollten
+            den praktischen Nutzen des Fahrzeugs oder Geräts beschreiben.
           </p>
         </div>
         <EquipmentHighlightsEditor
@@ -498,7 +634,8 @@ function EquipmentEditorForm({
           <p className="ff-kicker">Geräteräume</p>
           <h3 className="text-2xl">Beladung nach Abschnitten</h3>
           <p className="mt-3 text-sm leading-7 text-neutral-700">
-            Codes, Titel und Inhalte bilden die Struktur der alten Technik-Detailseiten nach. Inhalte jeweils zeilenweise pflegen.
+            Codes, Titel und Inhalte bilden die Struktur der alten Technik-Detailseiten nach.
+            Inhalte jeweils zeilenweise pflegen.
           </p>
         </div>
         <EquipmentCompartmentsEditor
@@ -549,15 +686,29 @@ function PostEditorForm({
         <div className="ff-form-grid">
           <label>
             Titel
-            <input className="ff-input" defaultValue={String(doc?.title ?? '')} name="title" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.title ?? '')}
+              name="title"
+              required
+            />
           </label>
           <label>
             Slug
-            <input className="ff-input" defaultValue={String(doc?.slug ?? '')} name="slug" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.slug ?? '')}
+              name="slug"
+              required
+            />
           </label>
           <label>
             Kategorie
-            <select className="ff-input" defaultValue={String(doc?.category ?? 'oeffentlichkeitsarbeit')} name="category">
+            <select
+              className="ff-input"
+              defaultValue={String(doc?.category ?? 'oeffentlichkeitsarbeit')}
+              name="category"
+            >
               <option value="oeffentlichkeitsarbeit">Öffentlichkeitsarbeit</option>
               <option value="einsatz">Einsatz</option>
               <option value="ausbildung">Ausbildung</option>
@@ -566,14 +717,23 @@ function PostEditorForm({
           </label>
           <label>
             Status
-            <select className="ff-input" defaultValue={String(doc?._status ?? 'draft')} name="_status">
+            <select
+              className="ff-input"
+              defaultValue={String(doc?._status ?? 'draft')}
+              name="_status"
+            >
               <option value="draft">Entwurf</option>
               <option value="published">Veröffentlicht</option>
             </select>
           </label>
           <label>
             Veröffentlichung
-            <input className="ff-input" defaultValue={String(toFormValue('datetime-local', doc?.publishedAt))} name="publishedAt" type="datetime-local" />
+            <input
+              className="ff-input"
+              defaultValue={String(toFormValue('datetime-local', doc?.publishedAt))}
+              name="publishedAt"
+              type="datetime-local"
+            />
           </label>
         </div>
         <div className="mt-6">
@@ -592,7 +752,11 @@ function PostEditorForm({
           />
         </div>
         <label className="mt-4 inline-flex items-center gap-2">
-          <input defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)} name="showImagePlaceholder" type="checkbox" />
+          <input
+            defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)}
+            name="showImagePlaceholder"
+            type="checkbox"
+          />
           Platzhalter anzeigen, wenn noch kein Beitragsbild vorhanden ist
         </label>
       </section>
@@ -601,11 +765,21 @@ function PostEditorForm({
         <div className="ff-form-grid">
           <label>
             Kurztext
-            <textarea className="ff-input" defaultValue={String(doc?.excerpt ?? '')} name="excerpt" rows={5} />
+            <textarea
+              className="ff-input"
+              defaultValue={String(doc?.excerpt ?? '')}
+              name="excerpt"
+              rows={5}
+            />
           </label>
           <label>
             Inhalt
-            <textarea className="ff-input min-h-64" defaultValue={String(doc?.content ?? '')} name="content" rows={14} />
+            <textarea
+              className="ff-input min-h-64"
+              defaultValue={String(doc?.content ?? '')}
+              name="content"
+              rows={14}
+            />
           </label>
         </div>
       </section>
@@ -614,7 +788,8 @@ function PostEditorForm({
         <p className="ff-kicker">Medienhinweis</p>
         <h3 className="text-2xl">Beitragsbild bewusst pflegen</h3>
         <p className="mt-3 text-sm leading-7 text-neutral-700">
-          Wähle nach Möglichkeit ein vorhandenes News- oder General-Medium. Das Bild wird dann auf den öffentlichen Aktuelles-Seiten als Leit- oder Kartenbild genutzt.
+          Wähle nach Möglichkeit ein vorhandenes News- oder General-Medium. Das Bild wird dann auf
+          den öffentlichen Aktuelles-Seiten als Leit- oder Kartenbild genutzt.
         </p>
       </section>
 
@@ -653,15 +828,29 @@ function EventEditorForm({
         <div className="ff-form-grid">
           <label>
             Titel
-            <input className="ff-input" defaultValue={String(doc?.title ?? '')} name="title" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.title ?? '')}
+              name="title"
+              required
+            />
           </label>
           <label>
             Slug
-            <input className="ff-input" defaultValue={String(doc?.slug ?? '')} name="slug" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.slug ?? '')}
+              name="slug"
+              required
+            />
           </label>
           <label>
             Typ
-            <select className="ff-input" defaultValue={String(doc?.eventType ?? 'ausbildung')} name="eventType">
+            <select
+              className="ff-input"
+              defaultValue={String(doc?.eventType ?? 'ausbildung')}
+              name="eventType"
+            >
               <option value="ausbildung">Ausbildung</option>
               <option value="uebung">Übung</option>
               <option value="jugend">Jugend</option>
@@ -671,22 +860,41 @@ function EventEditorForm({
           </label>
           <label>
             Sichtbarkeit
-            <select className="ff-input" defaultValue={String(doc?.visibility ?? 'public')} name="visibility">
+            <select
+              className="ff-input"
+              defaultValue={String(doc?.visibility ?? 'public')}
+              name="visibility"
+            >
               <option value="public">Öffentlich</option>
               <option value="internal">Intern</option>
             </select>
           </label>
           <label>
             Beginn
-            <input className="ff-input" defaultValue={String(toFormValue('datetime-local', doc?.startsAt))} name="startsAt" type="datetime-local" />
+            <input
+              className="ff-input"
+              defaultValue={String(toFormValue('datetime-local', doc?.startsAt))}
+              name="startsAt"
+              type="datetime-local"
+            />
           </label>
           <label>
             Ende
-            <input className="ff-input" defaultValue={String(toFormValue('datetime-local', doc?.endsAt))} name="endsAt" type="datetime-local" />
+            <input
+              className="ff-input"
+              defaultValue={String(toFormValue('datetime-local', doc?.endsAt))}
+              name="endsAt"
+              type="datetime-local"
+            />
           </label>
           <label>
             Ort
-            <input className="ff-input" defaultValue={String(doc?.location ?? '')} name="location" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.location ?? '')}
+              name="location"
+              required
+            />
           </label>
         </div>
         <div className="mt-6">
@@ -705,7 +913,11 @@ function EventEditorForm({
           />
         </div>
         <label className="mt-4 inline-flex items-center gap-2">
-          <input defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)} name="showImagePlaceholder" type="checkbox" />
+          <input
+            defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)}
+            name="showImagePlaceholder"
+            type="checkbox"
+          />
           Platzhalter anzeigen, wenn noch kein Terminbild vorhanden ist
         </label>
       </section>
@@ -714,10 +926,19 @@ function EventEditorForm({
         <div className="ff-form-grid">
           <label>
             Zusammenfassung
-            <textarea className="ff-input" defaultValue={String(doc?.summary ?? '')} name="summary" rows={7} />
+            <textarea
+              className="ff-input"
+              defaultValue={String(doc?.summary ?? '')}
+              name="summary"
+              rows={7}
+            />
           </label>
           <label className="inline-flex items-center gap-2">
-            <input defaultChecked={Boolean(doc?.registrationEnabled)} name="registrationEnabled" type="checkbox" />
+            <input
+              defaultChecked={Boolean(doc?.registrationEnabled)}
+              name="registrationEnabled"
+              type="checkbox"
+            />
             Anmeldung aktiv
           </label>
         </div>
@@ -727,7 +948,8 @@ function EventEditorForm({
         <p className="ff-kicker">Öffentliche Wirkung</p>
         <h3 className="text-2xl">Termin bewusst freigeben</h3>
         <p className="mt-3 text-sm leading-7 text-neutral-700">
-          Öffentliche Termine erscheinen direkt auf den neuen `/termine`-Seiten. Interne Termine bleiben aus den öffentlichen Routen heraus, können aber intern weiter gepflegt werden.
+          Öffentliche Termine erscheinen direkt auf den neuen `/termine`-Seiten. Interne Termine
+          bleiben aus den öffentlichen Routen heraus, können aber intern weiter gepflegt werden.
         </p>
       </section>
 
@@ -766,15 +988,29 @@ function OperationEditorForm({
         <div className="ff-form-grid">
           <label>
             Einsatznummer
-            <input className="ff-input" defaultValue={String(doc?.operationNumber ?? '')} name="operationNumber" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.operationNumber ?? '')}
+              name="operationNumber"
+              required
+            />
           </label>
           <label>
             Alarmcode
-            <input className="ff-input" defaultValue={String(doc?.alarmCode ?? '')} name="alarmCode" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.alarmCode ?? '')}
+              name="alarmCode"
+              required
+            />
           </label>
           <label>
             Kategorie
-            <select className="ff-input" defaultValue={String(doc?.category ?? 'sonstiges')} name="category">
+            <select
+              className="ff-input"
+              defaultValue={String(doc?.category ?? 'sonstiges')}
+              name="category"
+            >
               <option value="brand">Brand</option>
               <option value="hilfe">Technische Hilfe</option>
               <option value="wetter">Wetter</option>
@@ -783,14 +1019,28 @@ function OperationEditorForm({
           </label>
           <label>
             Beginn
-            <input className="ff-input" defaultValue={String(toFormValue('datetime-local', doc?.startedAt))} name="startedAt" type="datetime-local" />
+            <input
+              className="ff-input"
+              defaultValue={String(toFormValue('datetime-local', doc?.startedAt))}
+              name="startedAt"
+              type="datetime-local"
+            />
           </label>
           <label>
             Ort
-            <input className="ff-input" defaultValue={String(doc?.location ?? '')} name="location" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.location ?? '')}
+              name="location"
+              required
+            />
           </label>
           <label className="inline-flex items-center gap-2">
-            <input defaultChecked={Boolean(doc?.isPublic ?? true)} name="isPublic" type="checkbox" />
+            <input
+              defaultChecked={Boolean(doc?.isPublic ?? true)}
+              name="isPublic"
+              type="checkbox"
+            />
             Öffentlich sichtbar
           </label>
         </div>
@@ -810,7 +1060,11 @@ function OperationEditorForm({
           />
         </div>
         <label className="mt-4 inline-flex items-center gap-2">
-          <input defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)} name="showImagePlaceholder" type="checkbox" />
+          <input
+            defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)}
+            name="showImagePlaceholder"
+            type="checkbox"
+          />
           Platzhalter anzeigen, wenn noch kein Einsatzbild vorhanden ist
         </label>
       </section>
@@ -819,11 +1073,21 @@ function OperationEditorForm({
         <div className="ff-form-grid">
           <label>
             Kurzbericht
-            <textarea className="ff-input" defaultValue={String(doc?.summary ?? '')} name="summary" rows={6} />
+            <textarea
+              className="ff-input"
+              defaultValue={String(doc?.summary ?? '')}
+              name="summary"
+              rows={6}
+            />
           </label>
           <label>
             Weitere Informationen
-            <textarea className="ff-input" defaultValue={String(doc?.details ?? '')} name="details" rows={10} />
+            <textarea
+              className="ff-input"
+              defaultValue={String(doc?.details ?? '')}
+              name="details"
+              rows={10}
+            />
           </label>
         </div>
       </section>
@@ -832,7 +1096,9 @@ function OperationEditorForm({
         <p className="ff-kicker">Öffentliche Wirkung</p>
         <h3 className="text-2xl">Einsatzbericht kontrolliert freigeben</h3>
         <p className="mt-3 text-sm leading-7 text-neutral-700">
-          Aktivierte öffentliche Sichtbarkeit führt dazu, dass der Einsatz auf `/einsaetze` und der zugehörigen Detailseite erscheint. Formuliere Kurzbericht und Details deshalb bewusst datenschutzkonform und ohne personenbezogene Inhalte.
+          Aktivierte öffentliche Sichtbarkeit führt dazu, dass der Einsatz auf `/einsaetze` und der
+          zugehörigen Detailseite erscheint. Formuliere Kurzbericht und Details deshalb bewusst
+          datenschutzkonform und ohne personenbezogene Inhalte.
         </p>
       </section>
 
@@ -871,15 +1137,29 @@ function CrewEditorForm({
         <div className="ff-form-grid">
           <label>
             Name
-            <input className="ff-input" defaultValue={String(doc?.name ?? '')} name="name" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.name ?? '')}
+              name="name"
+              required
+            />
           </label>
           <label>
             Rolle
-            <input className="ff-input" defaultValue={String(doc?.role ?? '')} name="role" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.role ?? '')}
+              name="role"
+              required
+            />
           </label>
           <label>
             Qualifikation
-            <input className="ff-input" defaultValue={String(doc?.qualification ?? '')} name="qualification" />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.qualification ?? '')}
+              name="qualification"
+            />
           </label>
           <label>
             Schwerpunkt
@@ -902,7 +1182,11 @@ function CrewEditorForm({
           />
         </div>
         <label className="mt-4 inline-flex items-center gap-2">
-          <input defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)} name="showImagePlaceholder" type="checkbox" />
+          <input
+            defaultChecked={Boolean((doc as OptionalPlaceholderDoc | null)?.showImagePlaceholder)}
+            name="showImagePlaceholder"
+            type="checkbox"
+          />
           Platzhalter anzeigen, wenn noch kein Portrait vorhanden ist
         </label>
       </section>
@@ -925,7 +1209,8 @@ function CrewEditorForm({
         <p className="ff-kicker">Öffentliche Wirkung</p>
         <h3 className="text-2xl">Teamdarstellung bewusst pflegen</h3>
         <p className="mt-3 text-sm leading-7 text-neutral-700">
-          Name, Rolle, Skills und Portrait können in öffentlichen Team- oder Feed-Darstellungen auftauchen. Halte die Einträge deshalb knapp, konsistent und gut scanbar.
+          Name, Rolle, Skills und Portrait können in öffentlichen Team- oder Feed-Darstellungen
+          auftauchen. Halte die Einträge deshalb knapp, konsistent und gut scanbar.
         </p>
       </section>
 
@@ -962,11 +1247,20 @@ function FaqEditorForm({
         <div className="ff-form-grid">
           <label>
             Frage
-            <input className="ff-input" defaultValue={String(doc?.question ?? '')} name="question" required />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.question ?? '')}
+              name="question"
+              required
+            />
           </label>
           <label>
             Kategorie
-            <input className="ff-input" defaultValue={String(doc?.category ?? '')} name="category" />
+            <input
+              className="ff-input"
+              defaultValue={String(doc?.category ?? '')}
+              name="category"
+            />
           </label>
         </div>
       </section>
@@ -975,7 +1269,12 @@ function FaqEditorForm({
         <div className="ff-form-grid">
           <label>
             Antwort
-            <textarea className="ff-input min-h-56" defaultValue={String(doc?.answer ?? '')} name="answer" rows={12} />
+            <textarea
+              className="ff-input min-h-56"
+              defaultValue={String(doc?.answer ?? '')}
+              name="answer"
+              rows={12}
+            />
           </label>
         </div>
       </section>
@@ -984,7 +1283,8 @@ function FaqEditorForm({
         <p className="ff-kicker">Öffentliche Wirkung</p>
         <h3 className="text-2xl">Antworten klar und wiederverwendbar halten</h3>
         <p className="mt-3 text-sm leading-7 text-neutral-700">
-          FAQ-Einträge erscheinen direkt auf den öffentlichen `/faq`-Seiten. Kurze Fragen, saubere Kategorien und klare Antworten verbessern Übersicht, Suchbarkeit und Verlinkbarkeit.
+          FAQ-Einträge erscheinen direkt auf den öffentlichen `/faq`-Seiten. Kurze Fragen, saubere
+          Kategorien und klare Antworten verbessern Übersicht, Suchbarkeit und Verlinkbarkeit.
         </p>
       </section>
 

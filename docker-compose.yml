@@ -13,8 +13,11 @@ services:
       SETUP_TOKEN: ${SETUP_TOKEN:?Set SETUP_TOKEN}
       TRUSTRED_PUBLIC_ORIGIN: ${TRUSTRED_PUBLIC_ORIGIN:?Set TRUSTRED_PUBLIC_ORIGIN}
       SITE_TIMEZONE: ${SITE_TIMEZONE:-Europe/Berlin}
+      TRUSTRED_RUN_MIGRATIONS: ${TRUSTRED_RUN_MIGRATIONS:-true}
     ports:
-      - '3000:3000'
+      # The container has no TLS; put a reverse proxy in front instead of
+      # exposing it on every interface.
+      - '127.0.0.1:3000:3000'
     volumes:
       - trustred-data:/app/data
       - trustred-media:/app/media

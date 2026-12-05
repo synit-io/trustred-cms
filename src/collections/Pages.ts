@@ -28,6 +28,7 @@ export const Pages: CollectionConfig = {
     create: hasRole(trustredRoles.content),
     delete: isSuperAdmin,
     read: publishedPageReadAccess,
+    readVersions: hasRole(trustredRoles.anyEditorial),
     update: hasRole(trustredRoles.content),
   },
   fields: [

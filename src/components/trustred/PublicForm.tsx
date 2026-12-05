@@ -1,8 +1,13 @@
+'use client'
+
+import { useActionState } from 'react'
+
+import type { PublicFormState } from '@/lib/trustred/public-forms'
 import { readLexicalText } from '@/lib/trustred/lexical'
 import type { Form } from '@/payload-types'
 
 type Props = {
-  action: (formData: FormData) => Promise<void>
+  action: (state: PublicFormState, formData: FormData) => Promise<PublicFormState>
   className?: string
   description?: string
   form: Form
@@ -10,8 +15,13 @@ type Props = {
 }
 
 export function PublicForm({ action, className, description, form, hideHeader = false }: Props) {
+  const [state, formAction, isPending] = useActionState(action, {})
+
   return (
-    <form action={action} className={className ? `${className} grid gap-6` : 'ff-card grid gap-6'}>
+    <form
+      action={formAction}
+      className={className ? `${className} grid gap-6` : 'ff-card grid gap-6'}
+    >
       <label aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
         Website
         <input autoComplete="off" name="_website" tabIndex={-1} />
@@ -25,6 +35,14 @@ export function PublicForm({ action, className, description, form, hideHeader = 
           ) : null}
         </div>
       ) : null}
+
+      <div aria-live="polite" role="status">
+        {state.error ? (
+          <p className="ff-callout ff-callout--warning" role="alert">
+            {state.error}
+          </p>
+        ) : null}
+      </div>
 
       <div className="ff-form-grid">
         {(form.fields ?? []).map((field, index) => {
@@ -126,8 +144,8 @@ export function PublicForm({ action, className, description, form, hideHeader = 
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <button className="ff-btn-accent" type="submit">
-          {form.submitButtonLabel || 'Absenden'}
+        <button className="ff-btn-accent" disabled={isPending} type="submit">
+          {isPending ? 'Wird gesendet …' : form.submitButtonLabel || 'Absenden'}
         </button>
       </div>
     </form>

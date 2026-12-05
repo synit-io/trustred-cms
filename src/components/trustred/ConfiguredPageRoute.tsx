@@ -6,13 +6,24 @@ import { getCurrentTimestamp } from '@/lib/trustred/time'
 type Props = {
   archivePage?: number
   faqOpenId?: string | null
-  pageSlug: string
+  pageSlug: string | string[]
   pathname: string
   submittedForm?: string | null
 }
 
-export async function ConfiguredPageRoute({ archivePage, pageSlug, pathname, submittedForm, faqOpenId }: Props) {
-  const [page, settings] = await Promise.all([getPageBySlug(pageSlug), getSiteSettings()])
+export async function ConfiguredPageRoute({
+  archivePage,
+  pageSlug,
+  pathname,
+  submittedForm,
+  faqOpenId,
+}: Props) {
+  const slugs = Array.isArray(pageSlug) ? pageSlug : [pageSlug]
+  const [candidates, settings] = await Promise.all([
+    Promise.all(slugs.map((slug) => getPageBySlug(slug))),
+    getSiteSettings(),
+  ])
+  const page = candidates.find(Boolean)
 
   if (!page) {
     return null

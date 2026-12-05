@@ -14,6 +14,10 @@ import {
   defaultSiteSettings,
   fallbackFeedData,
 } from '../src/lib/trustred/defaults'
+import {
+  assertDemoContentAllowed,
+  DEMO_SEED_ID,
+} from '../src/lib/trustred/demo-content-guard'
 import { getBuiltInWarningPresets } from '../src/lib/trustred/warning-presets'
 import { ensureDefaultPublicForms } from '../src/lib/trustred/public-forms'
 
@@ -543,6 +547,15 @@ async function ensureGlobal(
   payload: Awaited<ReturnType<typeof getPayload>>,
   settings = defaultSiteSettings,
 ) {
+  // The Local API applies default field values even when no settings are saved.
+  const current = await payload.db.findGlobal({
+    slug: 'site-settings',
+  })
+
+  if (current?.id != null) {
+    return
+  }
+
   await payload.updateGlobal({
     slug: 'site-settings',
     data: settings,
@@ -589,6 +602,7 @@ async function ensureDemoMedia(
         data: {
           alt: definition.alt,
           category: definition.category,
+          demoSeedId: DEMO_SEED_ID,
         },
         file: {
           data,
@@ -608,6 +622,7 @@ async function ensureDemoMedia(
       data: {
         alt: definition.alt,
         category: definition.category,
+        demoSeedId: DEMO_SEED_ID,
       },
       file: {
         data,
@@ -681,27 +696,6 @@ async function ensureHomePage(
   })
 
   if (existing.docs.length > 0) {
-    const current = existing.docs[0]
-    const currentLayout =
-      Array.isArray(current.layout) && current.layout.length > 0
-        ? current.layout
-        : defaultHomePage.layout
-    const nextHomePage = withHomeHeroImage(
-      {
-        ...defaultHomePage,
-        layout: currentLayout as typeof defaultHomePage.layout,
-      },
-      mediaIds,
-    )
-
-    await payload.update({
-      collection: 'pages',
-      id: current.id,
-      data: {
-        layout: nextHomePage.layout,
-      },
-    } as never)
-
     return
   }
 
@@ -816,10 +810,11 @@ function getStarterSeedData(collection: keyof typeof fallbackFeedData, item: Sta
       ...item,
       _status: 'published',
       content: item.content ?? item.excerpt ?? item.title,
+      demoSeedId: DEMO_SEED_ID,
     }
   }
 
-  return item
+  return { ...item, demoSeedId: DEMO_SEED_ID }
 }
 
 function withDemoMedia(
@@ -934,17 +929,15 @@ async function seedCollectionIfEmpty(
       continue
     }
 
-    await payload.update({
-      collection,
-      id: match.id,
-      data: getStarterSeedData(collection, withDemoMedia(collection, record, mediaIds)),
-    } as never)
+    // Records that already exist keep their editorial state; the seeder only fills
+    // gaps.
+    void match
   }
 }
 
 export async function seedContent({ emptyMode = false }: { emptyMode?: boolean } = {}) {
   if (!emptyMode) {
-    process.env.TRUSTRED_ALLOW_DEMO_CONTENT = 'true'
+    assertDemoContentAllowed('the starter demo content')
   }
 
   const payload = await getPayload({ config })

@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 
 export const Crew: CollectionConfig = {
@@ -54,5 +56,6 @@ export const Crew: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
     },
+      demoSeedMarker,
   ],
 }

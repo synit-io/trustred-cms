@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 import { slugField } from '@/fields/slug'
 
@@ -109,5 +111,6 @@ export const Equipment: CollectionConfig = {
         },
       ],
     },
+      demoSeedMarker,
   ],
 }

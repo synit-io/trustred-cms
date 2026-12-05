@@ -1,5 +1,6 @@
 'use client'
 
+import type { KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 
@@ -303,8 +304,25 @@ export function PageBlockBuilder({
     setSelectedIndex((current) => Math.min(current, Math.max(next.length - 1, 0)))
   }
 
+  function handleBuilderKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target
+
+    // The builder sits inside the page form, so Enter in a single-line field would
+    // submit and save the page instead of letting the editor keep typing.
+    if (
+      event.key !== 'Enter' ||
+      event.nativeEvent.isComposing ||
+      !(target instanceof HTMLInputElement) ||
+      ['checkbox', 'radio', 'submit', 'button'].includes(target.type)
+    ) {
+      return
+    }
+
+    event.preventDefault()
+  }
+
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-6" onKeyDown={handleBuilderKeyDown}>
       <section className="ff-manage-panel grid gap-6 xl:grid-cols-[19rem_minmax(0,1.2fr)_25rem]">
         <div className="grid gap-3 xl:sticky xl:top-6 xl:self-start">
           <div>
@@ -361,9 +379,7 @@ export function PageBlockBuilder({
           </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.9fr)]">
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-              <p className="ff-label">
-                Seitenvorlagen
-              </p>
+              <p className="ff-label">Seitenvorlagen</p>
               <div className="mt-3 grid gap-2">
                 {layoutTemplates.map((template) => (
                   <button
@@ -520,9 +536,7 @@ export function PageBlockBuilder({
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
               <p className="ff-pill">{pageBlockLabels[selectedBlock.blockType]}</p>
               <div className="mt-4 grid gap-3 rounded-xl border border-neutral-200 bg-white p-4">
-                <p className="ff-label">
-                  Block-Aktionen
-                </p>
+                <p className="ff-label">Block-Aktionen</p>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <select
                     className="ff-input"
@@ -551,9 +565,7 @@ export function PageBlockBuilder({
                 </div>
                 {selectedTemplates.length > 0 ? (
                   <div className="grid gap-2">
-                    <p className="ff-label">
-                      Vorlagen
-                    </p>
+                    <p className="ff-label">Vorlagen</p>
                     {selectedTemplates.map((template) => (
                       <button
                         className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-left transition hover:border-[var(--brand-500)] hover:bg-white"
@@ -583,9 +595,7 @@ export function PageBlockBuilder({
                 />
               </div>
               <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-4">
-                <p className="ff-label">
-                  Schnellvorschau
-                </p>
+                <p className="ff-label">Schnellvorschau</p>
                 <div className="mt-3">
                   {renderBlockPreview(
                     selectedBlock,
@@ -1219,9 +1229,7 @@ function InspectorFields({
           />
         </div>
         <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-          <p className="ff-label">
-            Schnellbausteine
-          </p>
+          <p className="ff-label">Schnellbausteine</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {commonLinkSuggestions.map((suggestion) => (
               <button
@@ -1422,9 +1430,7 @@ function InspectorFields({
           }
         />
         <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-          <p className="ff-label">
-            Empfohlene Grundeinstellung
-          </p>
+          <p className="ff-label">Empfohlene Grundeinstellung</p>
           <p className="mt-2 text-sm leading-6 text-neutral-700">
             {sourceBlueprint.eyebrow} · {sourceBlueprint.headline}
           </p>
@@ -1632,16 +1638,12 @@ function InspectorFields({
           }
         />
         <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-          <p className="ff-label">
-            Preset-Modus
-          </p>
+          <p className="ff-label">Preset-Modus</p>
           <p className="mt-2 text-sm leading-6 text-neutral-700">{presetModeLabel}</p>
         </div>
         {providerPresets.length > 0 ? (
           <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-            <p className="ff-label">
-              Preset-Hilfe
-            </p>
+            <p className="ff-label">Preset-Hilfe</p>
             <p className="mt-2 text-sm leading-6 text-neutral-700">
               Für {block.provider.toUpperCase()} sind {providerPresets.length} Presets hinterlegt.
               Der empfohlene Ablauf ist: Preset wählen, dann optional Karten ein- oder ausblenden.

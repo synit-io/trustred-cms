@@ -2,6 +2,11 @@ import { toRelationId, type PageLayoutBlock } from '@/lib/trustred/page-builder'
 import type { WarningPresetDefinition } from '@/lib/trustred/warning-presets'
 import { parseYouTubeVideoId } from '@/lib/trustred/youtube'
 
+/** Draft blocks can miss fields that the editor type marks as required. */
+function text(value: unknown) {
+  return String(value ?? '').trim()
+}
+
 export function getBlockValidationIssues(
   block: PageLayoutBlock,
   warningPresets: WarningPresetDefinition[],
@@ -11,19 +16,16 @@ export function getBlockValidationIssues(
   if (
     'headline' in block &&
     typeof block.headline === 'string' &&
-    block.headline.trim().length === 0
+    text(block.headline).length === 0
   ) {
     issues.push('Headline fehlt.')
   }
 
   if (block.blockType === 'hero') {
-    if (block.copy.trim().length === 0) {
+    if (text(block.copy).length === 0) {
       issues.push('Der Hero-Text ist leer.')
     }
-    if (
-      block.primaryActionLabel.trim().length === 0 ||
-      block.primaryActionHref.trim().length === 0
-    ) {
+    if (text(block.primaryActionLabel).length === 0 || text(block.primaryActionHref).length === 0) {
       issues.push('Die primaere Aktion braucht Label und Ziel.')
     }
     if (!toRelationId(block.heroImage)) {
@@ -43,7 +45,7 @@ export function getBlockValidationIssues(
     }
     if (
       (block.links ?? []).some(
-        (link) => link.label.trim().length === 0 || link.href.trim().length === 0,
+        (link) => text(link.label).length === 0 || text(link.href).length === 0,
       )
     ) {
       issues.push('Jeder Link braucht Label und Ziel.')
@@ -60,13 +62,13 @@ export function getBlockValidationIssues(
   }
 
   if (block.blockType === 'banner') {
-    if (block.title.trim().length === 0) {
+    if (text(block.title).length === 0) {
       issues.push('Der Banner-Titel fehlt.')
     }
-    if (block.text.trim().length === 0) {
+    if (text(block.text).length === 0) {
       issues.push('Der Banner-Text ist leer.')
     }
-    if (block.primaryLabel.trim().length === 0 || block.primaryHref.trim().length === 0) {
+    if (text(block.primaryLabel).length === 0 || text(block.primaryHref).length === 0) {
       issues.push('Die primäre Aktion braucht Label und Ziel.')
     }
     if (
@@ -118,7 +120,7 @@ export function getBlockValidationIssues(
   }
 
   if (block.blockType === 'form') {
-    if (block.headline.trim().length === 0) {
+    if (text(block.headline).length === 0) {
       issues.push('Der Formular-Block braucht eine Headline.')
     }
     if (block.formMode === 'custom' && !toRelationId(block.form)) {
@@ -146,7 +148,7 @@ export function getBlockValidationIssues(
     }
   }
 
-  if (block.blockType === 'html' && block.html.trim().length === 0) {
+  if (block.blockType === 'html' && text(block.html).length === 0) {
     issues.push('Das HTML-Feld ist leer.')
   }
 

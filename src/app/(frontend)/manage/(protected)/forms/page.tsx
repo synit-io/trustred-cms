@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { getEditorialPermissions, requireEditorialContext } from '@/lib/trustred/editorial'
+import { formatManageDateTime } from '@/lib/trustred/manage-format'
 import type { Form } from '@/payload-types'
 
 export default async function ManageFormsPage() {
@@ -27,7 +28,8 @@ export default async function ManageFormsPage() {
           <p className="ff-kicker">Formulare</p>
           <h2 className="text-3xl">Form Builder</h2>
           <p className="mt-3 max-w-3xl text-neutral-700">
-            Formulare werden hier einmal konfiguriert und stehen danach im Seiten-Builder als auswählbarer Formular-Block bereit.
+            Formulare werden hier einmal konfiguriert und stehen danach im Seiten-Builder als
+            auswählbarer Formular-Block bereit.
           </p>
         </div>
         <Link className="ff-btn-accent" href="/manage/forms/new">
@@ -40,11 +42,21 @@ export default async function ManageFormsPage() {
           <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-neutral-200">
-                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">Titel</th>
-                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">Felder</th>
-                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">Bestätigung</th>
-                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">Aktualisiert</th>
-                <th className="py-3 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">Aktion</th>
+                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  Titel
+                </th>
+                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  Felder
+                </th>
+                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  Bestätigung
+                </th>
+                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  Aktualisiert
+                </th>
+                <th className="py-3 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  Aktion
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -57,8 +69,12 @@ export default async function ManageFormsPage() {
                     </div>
                   </td>
                   <td className="py-3 pr-4 text-neutral-600">{form.fields?.length ?? 0}</td>
-                  <td className="py-3 pr-4 text-neutral-600">{form.confirmationType === 'redirect' ? 'Redirect' : 'Nachricht'}</td>
-                  <td className="py-3 pr-4 text-neutral-500">{String(form.updatedAt ?? '')}</td>
+                  <td className="py-3 pr-4 text-neutral-600">
+                    {form.confirmationType === 'redirect' ? 'Redirect' : 'Nachricht'}
+                  </td>
+                  <td className="py-3 pr-4 text-neutral-500">
+                    {formatManageDateTime(form.updatedAt)}
+                  </td>
                   <td className="py-3">
                     <Link className="ff-btn-ghost" href={`/manage/forms/${form.id}`}>
                       Bearbeiten

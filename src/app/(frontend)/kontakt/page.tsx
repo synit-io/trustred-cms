@@ -5,7 +5,13 @@ import { ConfiguredPageRoute } from '@/components/trustred/ConfiguredPageRoute'
 import { PublicForm } from '@/components/trustred/PublicForm'
 import { SiteShell } from '@/components/trustred/SiteShell'
 import { getSiteSettings } from '@/lib/trustred/cms'
-import { getPublicForm, getPublicFormConfig, submitPublicForm } from '@/lib/trustred/public-forms'
+import {
+  getPublicForm,
+  getPublicFormConfig,
+  submitPublicForm,
+  toPublicFormError,
+} from '@/lib/trustred/public-forms'
+import type { PublicFormState } from '@/lib/trustred/public-forms'
 
 type Props = {
   searchParams: Promise<{
@@ -19,7 +25,10 @@ export default async function ContactPage({ searchParams }: Props) {
   const configuredPage = await ConfiguredPageRoute({
     pageSlug: 'kontakt',
     pathname: '/kontakt',
-    submittedForm: typeof resolvedSearchParams.submittedForm === 'string' ? resolvedSearchParams.submittedForm : null,
+    submittedForm:
+      typeof resolvedSearchParams.submittedForm === 'string'
+        ? resolvedSearchParams.submittedForm
+        : null,
   })
 
   if (configuredPage) {
@@ -33,10 +42,19 @@ export default async function ContactPage({ searchParams }: Props) {
   ])
   const config = getPublicFormConfig('contact')
 
-  async function submitAction(formData: FormData) {
+  async function submitAction(
+    _state: PublicFormState,
+    formData: FormData,
+  ): Promise<PublicFormState> {
     'use server'
 
-    await submitPublicForm('contact', formData)
+    try {
+      await submitPublicForm('contact', formData)
+    } catch (error) {
+      // Keep the visitor on the page with their input when the submission is rejected.
+      return toPublicFormError(error)
+    }
+
     redirect('/kontakt?sent=1')
   }
 
@@ -48,7 +66,8 @@ export default async function ContactPage({ searchParams }: Props) {
             <p className="ff-kicker">Kontakt</p>
             <h1 className="text-[clamp(2rem,5vw,4rem)]">Kontakt zur Wehr</h1>
             <p className="text-lg leading-8 text-neutral-700">
-              Allgemeine Anfragen, Presse, Zusammenarbeit oder organisatorische Rückfragen laufen hier gebündelt zusammen.
+              Allgemeine Anfragen, Presse, Zusammenarbeit oder organisatorische Rückfragen laufen
+              hier gebündelt zusammen.
             </p>
           </div>
 
@@ -57,13 +76,21 @@ export default async function ContactPage({ searchParams }: Props) {
               <article className="ff-card">
                 <p className="ff-label">Wichtiger Hinweis</p>
                 <p className="mt-3 text-sm leading-7 text-neutral-700">
-                  Bei akuter Gefahr oder medizinischem Notfall gilt immer: <strong className="text-neutral-900">{settings.contact?.emergencyNumber || '112'}</strong>. Dieses Formular ist kein Notrufkanal.
+                  Bei akuter Gefahr oder medizinischem Notfall gilt immer:{' '}
+                  <strong className="text-neutral-900">
+                    {settings.contact?.emergencyNumber || '112'}
+                  </strong>
+                  . Dieses Formular ist kein Notrufkanal.
                 </p>
               </article>
               <article className="ff-card">
                 <p className="ff-label">Erreichbarkeit</p>
-                <p className="mt-3 whitespace-pre-line text-sm leading-7 text-neutral-700">{settings.contact?.address}</p>
-                <p className="mt-3 text-sm leading-7 text-neutral-700">E-Mail: {settings.contact?.email}</p>
+                <p className="mt-3 whitespace-pre-line text-sm leading-7 text-neutral-700">
+                  {settings.contact?.address}
+                </p>
+                <p className="mt-3 text-sm leading-7 text-neutral-700">
+                  E-Mail: {settings.contact?.email}
+                </p>
               </article>
               <article className="ff-card">
                 <p className="ff-label">Weitere Wege</p>
@@ -80,9 +107,7 @@ export default async function ContactPage({ searchParams }: Props) {
 
             <div className="grid gap-4">
               {sent === '1' ? (
-                <div className="ff-callout ff-callout--success">
-                  {config.successMessage}
-                </div>
+                <div className="ff-callout ff-callout--success">{config.successMessage}</div>
               ) : null}
               <PublicForm action={submitAction} description={config.description} form={form} />
             </div>

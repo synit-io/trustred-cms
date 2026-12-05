@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { demoSeedMarker } from '@/fields/demoSeedMarker'
+
 import { hasRole, trustredRoles } from '@/access/hasRole'
 import { publishedPostReadAccess } from '@/access/publicReadAccess'
 import { slugField } from '@/fields/slug'
@@ -14,6 +16,7 @@ export const Posts: CollectionConfig = {
     create: hasRole(trustredRoles.content),
     delete: hasRole(trustredRoles.content),
     read: publishedPostReadAccess,
+    readVersions: hasRole(trustredRoles.anyEditorial),
     update: hasRole(trustredRoles.content),
   },
   fields: [
@@ -59,6 +62,7 @@ export const Posts: CollectionConfig = {
       name: 'publishedAt',
       type: 'date',
     },
+      demoSeedMarker,
   ],
   versions: {
     drafts: true,

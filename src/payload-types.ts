@@ -150,6 +150,9 @@ export interface UserAuthOperations {
 export interface User {
   id: number;
   displayName: string;
+  /**
+   * Support darf Inhalte, Medien und Einsätze bearbeiten, aber keine Einstellungen, Benutzer oder Warn-Presets ändern.
+   */
   roles: ('super-admin' | 'organization-admin' | 'editor' | 'operations' | 'support')[];
   department?: string | null;
   updatedAt: string;
@@ -181,6 +184,7 @@ export interface Media {
   alt: string;
   caption?: string | null;
   category: 'general' | 'news' | 'events' | 'operations' | 'team' | 'equipment';
+  demoSeedId?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -580,6 +584,7 @@ export interface Form {
         id?: string | null;
       }[]
     | null;
+  presetKey?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -624,6 +629,7 @@ export interface Equipment {
         id?: string | null;
       }[]
     | null;
+  demoSeedId?: string | null;
   meta?: {
     title?: string | null;
     description?: string | null;
@@ -649,6 +655,7 @@ export interface Post {
   featuredImage?: (number | null) | Media;
   showImagePlaceholder?: boolean | null;
   publishedAt?: string | null;
+  demoSeedId?: string | null;
   meta?: {
     title?: string | null;
     description?: string | null;
@@ -678,6 +685,7 @@ export interface Event {
   featuredImage?: (number | null) | Media;
   showImagePlaceholder?: boolean | null;
   registrationEnabled?: boolean | null;
+  demoSeedId?: string | null;
   meta?: {
     title?: string | null;
     description?: string | null;
@@ -711,6 +719,7 @@ export interface Operation {
       }[]
     | null;
   isPublic?: boolean | null;
+  demoSeedId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -732,6 +741,7 @@ export interface Crew {
   focus?: string | null;
   portrait?: (number | null) | Media;
   showImagePlaceholder?: boolean | null;
+  demoSeedId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -744,6 +754,7 @@ export interface Faq {
   question: string;
   answer: string;
   category?: string | null;
+  demoSeedId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -945,6 +956,7 @@ export interface MediaSelect<T extends boolean = true> {
   alt?: T;
   caption?: T;
   category?: T;
+  demoSeedId?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -1216,6 +1228,7 @@ export interface PostsSelect<T extends boolean = true> {
   featuredImage?: T;
   showImagePlaceholder?: T;
   publishedAt?: T;
+  demoSeedId?: T;
   meta?:
     | T
     | {
@@ -1243,6 +1256,7 @@ export interface EventsSelect<T extends boolean = true> {
   featuredImage?: T;
   showImagePlaceholder?: T;
   registrationEnabled?: T;
+  demoSeedId?: T;
   meta?:
     | T
     | {
@@ -1274,6 +1288,7 @@ export interface OperationsSelect<T extends boolean = true> {
         id?: T;
       };
   isPublic?: T;
+  demoSeedId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1294,6 +1309,7 @@ export interface CrewSelect<T extends boolean = true> {
   focus?: T;
   portrait?: T;
   showImagePlaceholder?: T;
+  demoSeedId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1337,6 +1353,7 @@ export interface EquipmentSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  demoSeedId?: T;
   meta?:
     | T
     | {
@@ -1355,6 +1372,7 @@ export interface FaqsSelect<T extends boolean = true> {
   question?: T;
   answer?: T;
   category?: T;
+  demoSeedId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1519,6 +1537,7 @@ export interface FormsSelect<T extends boolean = true> {
         message?: T;
         id?: T;
       };
+  presetKey?: T;
   updatedAt?: T;
   createdAt?: T;
 }

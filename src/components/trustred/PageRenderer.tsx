@@ -27,6 +27,7 @@ import {
 } from '@/lib/trustred/cms'
 import { sanitizeHtmlFragment } from '@/lib/trustred/html'
 import { toRelationId } from '@/lib/trustred/page-builder'
+import { safeHref } from '@/lib/trustred/safe-href'
 import {
   eventTypeLabels,
   formatDate,
@@ -487,11 +488,14 @@ export async function PageRenderer({
                   {heroBlock.copy}
                 </p>
                 <div className="mt-8 flex flex-wrap gap-3">
-                  <Link className="ff-btn-accent" href={heroBlock.primaryActionHref}>
+                  <Link className="ff-btn-accent" href={safeHref(heroBlock.primaryActionHref)}>
                     {heroBlock.primaryActionLabel}
                   </Link>
                   {heroBlock.secondaryActionHref && heroBlock.secondaryActionLabel ? (
-                    <Link className="ff-btn-ghost" href={heroBlock.secondaryActionHref}>
+                    <Link
+                      className="ff-btn-ghost"
+                      href={safeHref(heroBlock.secondaryActionHref)}
+                    >
                       {heroBlock.secondaryActionLabel}
                     </Link>
                   ) : null}
@@ -564,7 +568,11 @@ export async function PageRenderer({
               <h2 className="text-4xl">{linkGridBlock.headline}</h2>
               <div className="mt-8 ff-grid-3">
                 {linkGridBlock.links?.map((item, itemIndex) => (
-                  <Link className="ff-card ff-card--interactive block" href={item.href} key={itemIndex}>
+                  <Link
+                    className="ff-card ff-card--interactive block"
+                    href={safeHref(item.href)}
+                    key={itemIndex}
+                  >
                     <h3 className="text-xl">{item.label}</h3>
                     {item.description ? (
                       <p className="mt-3 text-sm text-neutral-600">{item.description}</p>
@@ -681,9 +689,11 @@ export async function PageRenderer({
               {
                 key: `banner-${index}`,
                 label: bannerBlock.label,
-                primaryHref: bannerBlock.primaryHref,
+                primaryHref: safeHref(bannerBlock.primaryHref),
                 primaryLabel: bannerBlock.primaryLabel,
-                secondaryHref: bannerBlock.secondaryHref,
+                secondaryHref: bannerBlock.secondaryHref
+                  ? safeHref(bannerBlock.secondaryHref)
+                  : bannerBlock.secondaryHref,
                 secondaryLabel: bannerBlock.secondaryLabel,
                 text: bannerBlock.text,
                 title: bannerBlock.title,
@@ -1018,9 +1028,7 @@ export async function PageRenderer({
         const techDetailsBlock = block as unknown as TechDetailsBlockData
         const equipmentId = toRelationId(techDetailsBlock.equipment)
         const item =
-          typeof equipmentId === 'number'
-            ? await getPublicEquipmentById(equipmentId)
-            : ((await getPublicEquipment())[0] ?? null)
+          typeof equipmentId === 'number' ? await getPublicEquipmentById(equipmentId) : null
 
         return (
           <section className="ff-section" key={index}>

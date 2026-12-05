@@ -143,6 +143,11 @@ The entrypoint runs pending migrations before starting Next.js. Leave
 `TRUSTRED_RUN_MIGRATIONS=true` during normal operation. Disable it only for a
 specific recovery procedure.
 
+The form and post schema migration adds nullable columns for built-in form keys
+and post-version demo markers. It preserves saved forms, submissions, and post
+versions, including values already present from development schema push. The
+migration's rollback keeps the added columns and their values.
+
 The update to Payload `3.90.2` adds the nullable
 `users.reset_password_requested_at` column for password-reset throttling. The
 committed migration accepts databases already updated by development schema
@@ -320,17 +325,19 @@ User seeding validates the password before deleting a matching account.
 
 ```bash
 docker compose exec app npm run seed:empty
-docker compose exec app npm run seed
-docker compose exec app npm run seed:user
+docker compose exec app env TRUSTRED_ALLOW_DEMO_CONTENT=true npm run seed
 ```
 
 - `seed:empty` creates clean starter structure without public demo content.
-- `seed` creates the Musterstadt demonstration content and images.
-- `seed:user` creates the configured development user and should only be used when
-  its credentials are explicitly set for the target environment.
+- `seed` creates the Musterstadt demonstration content and images. It refuses to
+  run unless `TRUSTRED_ALLOW_DEMO_CONTENT=true` is set for that one command.
+- `seed:user` is a development helper and is not bundled into the production
+  image. Create production accounts through `/setup` or the admin panel.
 
-Set `TRUSTRED_EDITOR_EMAIL` and `TRUSTRED_EDITOR_PASSWORD` before using
-`seed:user`. Never use its development defaults on a public instance.
+`TRUSTRED_TRUST_PROXY` defaults to `false`. Set it to `true` only when a reverse
+proxy in front of the container overwrites `X-Forwarded-For`; otherwise keep it
+off, because the per-address form and login throttles can otherwise be bypassed
+with a forged header.
 
 ## Troubleshooting
 

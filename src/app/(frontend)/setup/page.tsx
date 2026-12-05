@@ -4,8 +4,8 @@ import { redirect } from 'next/navigation'
 
 import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { getPayloadClient } from '@/lib/trustred/cms'
-import { defaultSiteSettings } from '@/lib/trustred/defaults'
-import { toRelationId } from '@/lib/trustred/page-builder'
+import { resolveClientAddress } from '@/lib/trustred/client-address'
+import { sessionCookieIsSecure, sessionCookieSettings } from '@/lib/trustred/session-cookie'
 import { saveSiteSettings, sendSmtpTestEmail } from '@/lib/trustred/editorial'
 import {
   canUseSetup,
@@ -65,98 +65,6 @@ function SetupProgress({ step }: { step: SetupStep }) {
   )
 }
 
-function HiddenSettingsFields({ settings }: { settings: SiteSetting }) {
-  return (
-    <>
-      <input
-        name="announcement.enabled"
-        type="hidden"
-        value={settings.announcement?.enabled ? 'on' : ''}
-      />
-      <input
-        name="announcement.label"
-        type="hidden"
-        value={String(settings.announcement?.label ?? '')}
-      />
-      <input
-        name="announcement.message"
-        type="hidden"
-        value={String(settings.announcement?.message ?? '')}
-      />
-      <input
-        name="joinButton.href"
-        type="hidden"
-        value={String(settings.joinButton?.href ?? '/mitmachen')}
-      />
-      <input
-        name="joinButton.label"
-        type="hidden"
-        value={String(settings.joinButton?.label ?? 'Mitmachen')}
-      />
-      <input
-        name="theme.brandColor"
-        type="hidden"
-        value={String(settings.theme?.brandColor ?? defaultSiteSettings.theme.brandColor)}
-      />
-      <input
-        name="theme.brandColorStrong"
-        type="hidden"
-        value={String(
-          settings.theme?.brandColorStrong ?? defaultSiteSettings.theme.brandColorStrong,
-        )}
-      />
-      <input
-        name="theme.surfaceColor"
-        type="hidden"
-        value={String(settings.theme?.surfaceColor ?? defaultSiteSettings.theme.surfaceColor)}
-      />
-      <input
-        name="theme.logo"
-        type="hidden"
-        value={String(toRelationId(settings.theme?.logo) ?? '')}
-      />
-      <input
-        name="theme.brandMark"
-        type="hidden"
-        value={String(settings.theme?.brandMark ?? 'flame')}
-      />
-      <input name="contact.address" type="hidden" value={String(settings.contact?.address ?? '')} />
-      <input name="contact.email" type="hidden" value={String(settings.contact?.email ?? '')} />
-      <input
-        name="contact.emergencyNumber"
-        type="hidden"
-        value={String(settings.contact?.emergencyNumber ?? '112')}
-      />
-      <input
-        name="legal.organizationName"
-        type="hidden"
-        value={String(settings.legal?.organizationName ?? '')}
-      />
-      <input
-        name="legal.responsiblePerson"
-        type="hidden"
-        value={String(settings.legal?.responsiblePerson ?? '')}
-      />
-      <input
-        name="legal.imprintText"
-        type="hidden"
-        value={String(settings.legal?.imprintText ?? '')}
-      />
-      <input name="smtp.enabled" type="hidden" value={settings.smtp?.enabled ? 'on' : ''} />
-      <input name="smtp.fromEmail" type="hidden" value={String(settings.smtp?.fromEmail ?? '')} />
-      <input name="smtp.fromName" type="hidden" value={String(settings.smtp?.fromName ?? '')} />
-      <input name="smtp.host" type="hidden" value={String(settings.smtp?.host ?? '')} />
-      <input name="smtp.ignoreTLS" type="hidden" value={settings.smtp?.ignoreTLS ? 'on' : ''} />
-      <input name="smtp.password" type="hidden" value="" />
-      <input name="smtp.port" type="hidden" value={String(settings.smtp?.port ?? 587)} />
-      <input name="smtp.requireTLS" type="hidden" value={settings.smtp?.requireTLS ? 'on' : ''} />
-      <input name="smtp.secure" type="hidden" value={settings.smtp?.secure ? 'on' : ''} />
-      <input name="smtp.skipVerify" type="hidden" value={settings.smtp?.skipVerify ? 'on' : ''} />
-      <input name="smtp.username" type="hidden" value={String(settings.smtp?.username ?? '')} />
-    </>
-  )
-}
-
 export default async function SetupPage({ searchParams }: Props) {
   const payload = await getPayloadClient()
   const requestHeaders = await headers()
@@ -173,7 +81,12 @@ export default async function SetupPage({ searchParams }: Props) {
   const resolvedSearchParams = (await searchParams) ?? {}
   const step = normalizeSetupStep(readSearchValue(resolvedSearchParams.step), hasUsers)
   const status = readSearchValue(resolvedSearchParams.status)
-  const message = readSearchValue(resolvedSearchParams.message)
+  const statusMessage =
+    status === 'mail_test_sent'
+      ? 'Die Testnachricht wurde an den Mailserver übergeben.'
+      : status === 'mail_test_skipped'
+        ? 'SMTP ist noch nicht vollständig konfiguriert oder deaktiviert. Es wurde keine Testmail versendet.'
+        : undefined
   const [settings, setupState] = await Promise.all([
     payload.findGlobal({
       slug: 'site-settings',
@@ -189,7 +102,8 @@ export default async function SetupPage({ searchParams }: Props) {
   async function createAdminAction(formData: FormData) {
     'use server'
     const payload = await getPayloadClient()
-    const user = await createInitialAdmin(payload, formData)
+    const requestHeaders = await headers()
+    const user = await createInitialAdmin(payload, formData, resolveClientAddress(requestHeaders))
     const login = await payload.login({
       collection: 'users',
       data: {
@@ -203,14 +117,9 @@ export default async function SetupPage({ searchParams }: Props) {
     }
 
     const cookieStore = await cookies()
-    cookieStore.set({
-      httpOnly: true,
-      name: 'payload-token',
-      path: '/',
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      value: login.token,
-    })
+    cookieStore.set(
+      sessionCookieSettings(login.token, sessionCookieIsSecure({ headers: requestHeaders })),
+    )
 
     await markSetupInProgress(payload, 'site')
     redirect(nextStepHref('site'))
@@ -224,7 +133,9 @@ export default async function SetupPage({ searchParams }: Props) {
     if (!userHasRole(user as User | null | undefined, trustredRoles.settings)) {
       redirect('/manage/login')
     }
-    await saveSiteSettings(payload, user as User, formData)
+    await saveSiteSettings(payload, user as User, formData, {
+      groups: ['siteName', 'departmentName', 'tagline'],
+    })
     await markSetupInProgress(payload, 'contact')
     redirect(nextStepHref('contact'))
   }
@@ -237,7 +148,9 @@ export default async function SetupPage({ searchParams }: Props) {
     if (!userHasRole(user as User | null | undefined, trustredRoles.settings)) {
       redirect('/manage/login')
     }
-    await saveSiteSettings(payload, user as User, formData)
+    await saveSiteSettings(payload, user as User, formData, {
+      groups: ['contact', 'legal'],
+    })
     await markSetupInProgress(payload, 'appearance')
     redirect(nextStepHref('appearance'))
   }
@@ -250,7 +163,7 @@ export default async function SetupPage({ searchParams }: Props) {
     if (!userHasRole(user as User | null | undefined, trustredRoles.settings)) {
       redirect('/manage/login')
     }
-    await saveSiteSettings(payload, user as User, formData)
+    await saveSiteSettings(payload, user as User, formData, { groups: ['theme'] })
     await saveHomepageHero(payload, user as User, formData)
     await markSetupInProgress(payload, 'mail')
     redirect(nextStepHref('mail'))
@@ -264,7 +177,7 @@ export default async function SetupPage({ searchParams }: Props) {
     if (!userHasRole(user as User | null | undefined, trustredRoles.settings)) {
       redirect('/manage/login')
     }
-    await saveSiteSettings(payload, user as User, formData)
+    await saveSiteSettings(payload, user as User, formData, { groups: ['smtp'] })
     await markSetupCompleted(payload, user as User)
     redirect(nextStepHref('done'))
   }
@@ -277,14 +190,13 @@ export default async function SetupPage({ searchParams }: Props) {
     if (!userHasRole(user as User | null | undefined, trustredRoles.settings)) {
       redirect('/manage/login')
     }
-    await saveSiteSettings(payload, user as User, formData)
+    await saveSiteSettings(payload, user as User, formData, { groups: ['smtp'] })
     const result = await sendSmtpTestEmail(
       payload,
       user as User,
       String(formData.get('smtp.testRecipient') ?? '').trim(),
     )
-    const nextStatus = result.skipped ? 'warning' : 'success'
-    redirect(`/setup?step=mail&status=${nextStatus}&message=${encodeURIComponent(result.message)}`)
+    redirect(`/setup?step=mail&status=${result.skipped ? 'mail_test_skipped' : 'mail_test_sent'}`)
   }
 
   async function skipAction() {
@@ -323,16 +235,16 @@ export default async function SetupPage({ searchParams }: Props) {
           <SetupProgress step={step} />
         </section>
 
-        {status && message ? (
+        {statusMessage ? (
           <section
             className={`ff-card ${
-              status === 'warning'
+              status === 'mail_test_skipped'
                 ? 'border-status-warning-border bg-status-warning-bg'
                 : 'border-status-success-border bg-status-success-bg'
             }`}
           >
             <p className="ff-kicker">Status</p>
-            <p className="text-sm font-semibold text-neutral-900">{message}</p>
+            <p className="text-sm font-semibold text-neutral-900">{statusMessage}</p>
           </section>
         ) : null}
 
@@ -380,7 +292,6 @@ export default async function SetupPage({ searchParams }: Props) {
 
         {step === 'site' ? (
           <form action={saveSiteAction} className="ff-card grid gap-5">
-            <HiddenSettingsFields settings={settings} />
             <div>
               <p className="ff-kicker">Schritt 2</p>
               <h2 className="text-3xl">Organisation</h2>
@@ -429,23 +340,6 @@ export default async function SetupPage({ searchParams }: Props) {
 
         {step === 'contact' ? (
           <form action={saveContactAction} className="ff-card grid gap-5">
-            <HiddenSettingsFields settings={settings} />
-            <input name="siteName" type="hidden" value={String(settings.siteName ?? '')} />
-            <input
-              name="departmentName"
-              type="hidden"
-              value={String(settings.departmentName ?? '')}
-            />
-            <input
-              name="taglinePrimary"
-              type="hidden"
-              value={String(settings.taglinePrimary ?? '')}
-            />
-            <input
-              name="taglineSecondary"
-              type="hidden"
-              value={String(settings.taglineSecondary ?? '')}
-            />
             <div>
               <p className="ff-kicker">Schritt 3</p>
               <h2 className="text-3xl">Kontakt & Impressum</h2>
@@ -511,23 +405,6 @@ export default async function SetupPage({ searchParams }: Props) {
 
         {step === 'appearance' ? (
           <form action={saveAppearanceAction} className="ff-card grid gap-5">
-            <HiddenSettingsFields settings={settings} />
-            <input name="siteName" type="hidden" value={String(settings.siteName ?? '')} />
-            <input
-              name="departmentName"
-              type="hidden"
-              value={String(settings.departmentName ?? '')}
-            />
-            <input
-              name="taglinePrimary"
-              type="hidden"
-              value={String(settings.taglinePrimary ?? '')}
-            />
-            <input
-              name="taglineSecondary"
-              type="hidden"
-              value={String(settings.taglineSecondary ?? '')}
-            />
             <div>
               <p className="ff-kicker">Schritt 4</p>
               <h2 className="text-3xl">Auftritt & Startbild</h2>
@@ -591,23 +468,6 @@ export default async function SetupPage({ searchParams }: Props) {
 
         {step === 'mail' ? (
           <form action={saveMailAction} className="ff-card grid gap-5">
-            <HiddenSettingsFields settings={settings} />
-            <input name="siteName" type="hidden" value={String(settings.siteName ?? '')} />
-            <input
-              name="departmentName"
-              type="hidden"
-              value={String(settings.departmentName ?? '')}
-            />
-            <input
-              name="taglinePrimary"
-              type="hidden"
-              value={String(settings.taglinePrimary ?? '')}
-            />
-            <input
-              name="taglineSecondary"
-              type="hidden"
-              value={String(settings.taglineSecondary ?? '')}
-            />
             <div>
               <p className="ff-kicker">Schritt 5</p>
               <h2 className="text-3xl">E-Mail-Versand</h2>

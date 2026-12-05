@@ -15,7 +15,8 @@ import {
   getFaqPath,
   getPostPath,
 } from '@/lib/trustred/public-content'
-import { getSiteTimeZone } from '@/lib/trustred/time'
+import { formatManageDateTime } from '@/lib/trustred/manage-format'
+import type { Where } from 'payload'
 
 type Props = {
   params: Promise<{
@@ -24,19 +25,44 @@ type Props = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
+const PAGE_SIZE = 25
+
+type StateFilter = { label: string; value: string }
+
+/** Filters only offered for collections that actually carry the field. */
+const stateFilters: Record<string, StateFilter[]> = {
+  events: [{ label: 'Intern', value: 'internal' }],
+  operations: [{ label: 'Öffentlich', value: 'public' }],
+  pages: [
+    { label: 'Veröffentlicht', value: 'published' },
+    { label: 'Entwurf', value: 'draft' },
+  ],
+  posts: [
+    { label: 'Veröffentlicht', value: 'published' },
+    { label: 'Entwurf', value: 'draft' },
+  ],
+}
+
 function readSearchValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
-function formatUpdatedAt(value: unknown) {
-  if (!value) return 'Unbekannt'
-  const date = new Date(String(value))
-  if (Number.isNaN(date.getTime())) return String(value)
-  return new Intl.DateTimeFormat('de-DE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: getSiteTimeZone(),
-  }).format(date)
+function readPageNumber(value: string | string[] | undefined) {
+  const page = Number.parseInt(String(readSearchValue(value) ?? ''), 10)
+
+  return Number.isFinite(page) && page > 0 ? page : 1
+}
+
+function buildPageHref(collection: string, page: number, query: string, stateFilter: string) {
+  const params = new URLSearchParams()
+
+  if (query) params.set('q', query)
+  if (stateFilter) params.set('state', stateFilter)
+  if (page > 1) params.set('page', String(page))
+
+  const search = params.toString()
+
+  return `/manage/content/${collection}${search ? `?${search}` : ''}`
 }
 
 function getDocLabel(doc: Record<string, unknown>, titleField: string) {
@@ -95,48 +121,48 @@ export default async function ManageCollectionPage({ params, searchParams }: Pro
     redirect('/manage')
   }
 
-  const docs = await loadCollectionDocs(payload, user, collectionSlug)
   const config = editorialCollections[collectionSlug]
   const resolvedSearchParams = (await searchParams) ?? {}
   const query = readSearchValue(resolvedSearchParams.q)?.trim() ?? ''
-  const stateFilter = readSearchValue(resolvedSearchParams.state)?.trim() ?? ''
+  const availableFilters = stateFilters[collectionSlug] ?? []
+  const requestedFilter = readSearchValue(resolvedSearchParams.state)?.trim() ?? ''
+  const stateFilter = availableFilters.some((filter) => filter.value === requestedFilter)
+    ? requestedFilter
+    : ''
+  const searchTerms: Where[] = []
 
-  const filteredDocs = docs.filter((doc) => {
-    if (query) {
-      const haystack = [
-        getDocLabel(doc, config.titleField),
-        doc.slug,
-        doc.id,
-        doc.category,
-        doc.location,
-      ]
-        .map((entry) => String(entry ?? ''))
-        .join(' ')
-        .toLowerCase()
+  if (query) {
+    const numericQuery = Number.parseInt(query, 10)
 
-      if (!haystack.includes(query.toLowerCase())) {
-        return false
-      }
+    searchTerms.push({ [config.titleField]: { like: query } }, { slug: { like: query } })
+
+    if (Number.isFinite(numericQuery) && String(numericQuery) === query) {
+      searchTerms.push({ id: { equals: numericQuery } })
     }
+  }
 
-    if (stateFilter === 'published' && doc._status !== 'published') {
-      return false
-    }
+  if (stateFilter === 'published' || stateFilter === 'draft') {
+    searchTerms.push({ _status: { equals: stateFilter } })
+  }
 
-    if (stateFilter === 'draft' && doc._status !== 'draft') {
-      return false
-    }
+  if (stateFilter === 'internal') {
+    searchTerms.push({ visibility: { equals: 'internal' } })
+  }
 
-    if (stateFilter === 'public' && doc.isPublic === false) {
-      return false
-    }
+  if (stateFilter === 'public') {
+    searchTerms.push({ isPublic: { equals: true } })
+  }
 
-    if (stateFilter === 'internal' && doc.visibility !== 'internal') {
-      return false
-    }
-
-    return true
-  })
+  const { docs, page, totalDocs, totalPages } = await loadCollectionDocs(
+    payload,
+    user,
+    collectionSlug,
+    {
+      limit: PAGE_SIZE,
+      page: readPageNumber(resolvedSearchParams.page),
+      where: searchTerms.length > 0 ? { and: searchTerms } : undefined,
+    },
+  )
 
   return (
     <div className="grid gap-6">
@@ -162,16 +188,19 @@ export default async function ManageCollectionPage({ params, searchParams }: Pro
             placeholder="Titel, Slug, ID, Kategorie, Ort"
           />
         </label>
-        <label>
-          Filter
-          <select className="ff-input" defaultValue={stateFilter} name="state">
-            <option value="">Alles</option>
-            <option value="published">Veröffentlicht</option>
-            <option value="draft">Entwurf</option>
-            <option value="public">Öffentlich</option>
-            <option value="internal">Intern</option>
-          </select>
-        </label>
+        {availableFilters.length > 0 ? (
+          <label>
+            Filter
+            <select className="ff-input" defaultValue={stateFilter} name="state">
+              <option value="">Alles</option>
+              {availableFilters.map((filter) => (
+                <option key={filter.value} value={filter.value}>
+                  {filter.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <button className="ff-btn-ghost" type="submit">
           Anwenden
         </button>
@@ -184,18 +213,22 @@ export default async function ManageCollectionPage({ params, searchParams }: Pro
                 <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
                   Titel
                 </th>
-                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">ID</th>
+                <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  ID
+                </th>
                 <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
                   Aktualisiert
                 </th>
                 <th className="py-3 pr-4 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
                   Status
                 </th>
-                <th className="py-3 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">Aktion</th>
+                <th className="py-3 text-xs font-bold uppercase tracking-[0.06em] text-neutral-700">
+                  Aktion
+                </th>
               </tr>
             </thead>
             <tbody>
-              {filteredDocs.map((doc) => {
+              {docs.map((doc) => {
                 const publicHref = getDocPublicHref(collectionSlug, doc)
                 const statusLabel = doc._status
                   ? String(doc._status)
@@ -222,7 +255,9 @@ export default async function ManageCollectionPage({ params, searchParams }: Pro
                       </div>
                     </td>
                     <td className="py-3 pr-4 text-neutral-500">{String(doc.id)}</td>
-                    <td className="py-3 pr-4 text-neutral-500">{formatUpdatedAt(doc.updatedAt)}</td>
+                    <td className="py-3 pr-4 text-neutral-500">
+                      {formatManageDateTime(doc.updatedAt)}
+                    </td>
                     <td className="py-3 pr-4 text-neutral-500">{statusLabel}</td>
                     <td className="py-3">
                       <div className="flex flex-wrap gap-2">
@@ -242,7 +277,7 @@ export default async function ManageCollectionPage({ params, searchParams }: Pro
                   </tr>
                 )
               })}
-              {filteredDocs.length === 0 ? (
+              {docs.length === 0 ? (
                 <tr>
                   <td className="py-6 text-neutral-600" colSpan={5}>
                     Keine Einträge für die aktuelle Suche oder Filterung gefunden.
@@ -252,6 +287,36 @@ export default async function ManageCollectionPage({ params, searchParams }: Pro
             </tbody>
           </table>
         </div>
+        {totalPages > 1 ? (
+          <nav
+            aria-label="Seitennavigation"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-neutral-600"
+          >
+            <p>
+              Seite {page} von {totalPages} · {totalDocs} Einträge
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {page > 1 ? (
+                <Link
+                  className="ff-btn-ghost"
+                  href={buildPageHref(collectionSlug, page - 1, query, stateFilter)}
+                >
+                  Zurück
+                </Link>
+              ) : null}
+              {page < totalPages ? (
+                <Link
+                  className="ff-btn-ghost"
+                  href={buildPageHref(collectionSlug, page + 1, query, stateFilter)}
+                >
+                  Weiter
+                </Link>
+              ) : null}
+            </div>
+          </nav>
+        ) : (
+          <p className="mt-4 text-sm text-neutral-600">{totalDocs} Einträge</p>
+        )}
       </section>
     </div>
   )
