@@ -19,13 +19,14 @@ export default async function ManageDashboardPage() {
   const [counts, forms, setupState] = await Promise.all([
     Promise.all(
       visibleCollections.map(async ([slug, config]) => {
-        const docs = await loadCollectionDocs(
+        const { totalDocs } = await loadCollectionDocs(
           payload,
           user,
           slug as keyof typeof editorialCollections,
+          { limit: 1 },
         )
         return {
-          count: docs.length,
+          count: totalDocs,
           label: config.label,
           slug,
         }

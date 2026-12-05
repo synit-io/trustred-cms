@@ -5,12 +5,7 @@ import { redirect } from 'next/navigation'
 import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { getPayloadClient } from '@/lib/trustred/cms'
 import { resolveClientAddress } from '@/lib/trustred/client-address'
-import {
-  sessionCookieIsSecure,
-  sessionCookieSettings,
-} from '@/lib/trustred/session-cookie'
-import { defaultSiteSettings } from '@/lib/trustred/defaults'
-import { toRelationId } from '@/lib/trustred/page-builder'
+import { sessionCookieIsSecure, sessionCookieSettings } from '@/lib/trustred/session-cookie'
 import { saveSiteSettings, sendSmtpTestEmail } from '@/lib/trustred/editorial'
 import {
   canUseSetup,
@@ -108,11 +103,7 @@ export default async function SetupPage({ searchParams }: Props) {
     'use server'
     const payload = await getPayloadClient()
     const requestHeaders = await headers()
-    const user = await createInitialAdmin(
-      payload,
-      formData,
-      resolveClientAddress(requestHeaders),
-    )
+    const user = await createInitialAdmin(payload, formData, resolveClientAddress(requestHeaders))
     const login = await payload.login({
       collection: 'users',
       data: {

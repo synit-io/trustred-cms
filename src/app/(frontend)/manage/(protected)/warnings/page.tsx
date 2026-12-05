@@ -90,6 +90,14 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
 
   async function refreshAction() {
     'use server'
+    const { user } = await requireEditorialContext()
+
+    // Refreshing hits the upstream warning providers, so it needs the same role as
+    // editing the presets.
+    if (!getEditorialPermissions(user).canAccessWarnings) {
+      redirect('/manage/warnings?status=error&message=Keine+Berechtigung')
+    }
+
     refreshWarningCaches()
     redirect('/manage/warnings?status=success&message=Warn-Cache+aktualisiert')
   }
@@ -200,10 +208,7 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
         </div>
         <div className="grid gap-3">
           {systemPresets.map((preset) => (
-            <details
-              className="rounded-xl border border-neutral-200 bg-white p-4"
-              key={preset.key}
-            >
+            <details className="rounded-xl border border-neutral-200 bg-white p-4" key={preset.key}>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
                 <div>
                   <p className="text-base font-semibold text-neutral-900">{preset.label}</p>
@@ -215,32 +220,24 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
               </summary>
               <div className="mt-4 grid gap-3 text-sm text-neutral-700 md:grid-cols-2">
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                  <p className="ff-label">
-                    Schlüssel
-                  </p>
+                  <p className="ff-label">Schlüssel</p>
                   <p className="mt-2 break-all">{preset.key}</p>
                 </div>
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                  <p className="ff-label">
-                    Quelle
-                  </p>
+                  <p className="ff-label">Quelle</p>
                   <p className="mt-2 break-all">{preset.sourceUrl || 'Nicht gesetzt'}</p>
                 </div>
                 {preset.provider === 'dwd' ? (
                   <>
                     <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                      <p className="ff-label">
-                        Bundesländer
-                      </p>
+                      <p className="ff-label">Bundesländer</p>
                       <p className="mt-2">
                         {(preset.dwdStates ?? []).map((entry) => entry.state).join(', ') ||
                           'Nicht gesetzt'}
                       </p>
                     </div>
                     <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                      <p className="ff-label">
-                        Karten
-                      </p>
+                      <p className="ff-label">Karten</p>
                       <p className="mt-2">
                         Warnkarte: {preset.warningMapUrl ? 'Ja' : 'Nein'} · Wetterkarte:{' '}
                         {preset.weatherMapUrl ? 'Ja' : 'Nein'} · Waldbrandkarte:{' '}
@@ -250,9 +247,7 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
                   </>
                 ) : (
                   <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                    <p className="ff-label">
-                      NINA ARS
-                    </p>
+                    <p className="ff-label">NINA ARS</p>
                     <p className="mt-2">{preset.ninaArs || 'Nicht gesetzt'}</p>
                   </div>
                 )}
@@ -293,6 +288,13 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
                 </label>
               </summary>
               <div className="mt-4 ff-form-grid">
+                {'id' in preset && preset.id ? (
+                  <input
+                    name={`warningPresets.${index}.id`}
+                    type="hidden"
+                    value={String(preset.id)}
+                  />
+                ) : null}
                 <label>
                   Schlüssel
                   <input

@@ -1,13 +1,10 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
-import { createLocalReq, type Payload } from 'payload'
+import { createLocalReq, type Payload, type Where } from 'payload'
 
 import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { getPayloadClient } from '@/lib/trustred/cms'
-import {
-  fallbackFeedData,
-} from '@/lib/trustred/defaults'
 import { sanitizeHtmlFragment } from '@/lib/trustred/html'
 import { DEMO_SEED_ID } from '@/lib/trustred/demo-content-guard'
 import { getMediaUsage } from '@/lib/trustred/media-usage'
@@ -201,6 +198,8 @@ export function getEditorialPermissions(user: User | null | undefined) {
     canAccessOperations: userHasRole(user, trustredRoles.operations),
     canAccessSettings: userHasRole(user, trustredRoles.settings),
     canAccessWarnings: userHasRole(user, trustredRoles.warnings),
+    // Pages carry the public navigation, so deleting them stays with the super admins.
+    canDeletePages: userHasRole(user, trustredRoles.superAdmin),
   }
 }
 
@@ -238,17 +237,11 @@ function toDateTime(value: FormDataEntryValue | null, original?: string | null) 
   if (!normalized) return undefined
 
   const parsed = parseSiteDateTime(normalized)
-  const originalDate = original ? new Date(original) : null
 
-  // The editor input has minute precision. Comparing minute buckets keeps the
-  // stored seconds intact when the value was not actually changed.
-  if (original && originalDate && !Number.isNaN(originalDate.getTime())) {
-    const parsedDate = new Date(parsed)
-    if (
-      Math.floor(originalDate.getTime() / 60_000) === Math.floor(parsedDate.getTime() / 60_000)
-    ) {
-      return original
-    }
+  // The editor input has minute precision and ambiguous wall times exist twice a
+  // year. Keep the stored instant whenever the submitted local time is unchanged.
+  if (original && formatSiteDateTimeInput(original) === normalized.slice(0, 16)) {
+    return original
   }
 
   return parsed
@@ -381,19 +374,19 @@ function parseWarningPresets(formData: FormData) {
     presets.push({
       id: presetId ?? undefined,
       preset: {
-      dwdRegionIds: provider === 'dwd' ? dwdRegionIds : [],
-      dwdStates: provider === 'dwd' ? dwdStates : [],
-      forecastUrl: provider === 'dwd' ? forecastUrl : undefined,
-      isSystemPreset: false,
-      key,
-      label,
-      ninaArs: provider === 'nina' ? ninaArs : undefined,
-      provider,
-      regionLabel,
-      sourceUrl,
-      warningMapUrl: provider === 'dwd' ? warningMapUrl : undefined,
-      weatherMapUrl: provider === 'dwd' ? weatherMapUrl : undefined,
-      wildfireMapUrl: provider === 'dwd' ? wildfireMapUrl : undefined,
+        dwdRegionIds: provider === 'dwd' ? dwdRegionIds : [],
+        dwdStates: provider === 'dwd' ? dwdStates : [],
+        forecastUrl: provider === 'dwd' ? forecastUrl : undefined,
+        isSystemPreset: false,
+        key,
+        label,
+        ninaArs: provider === 'nina' ? ninaArs : undefined,
+        provider,
+        regionLabel,
+        sourceUrl,
+        warningMapUrl: provider === 'dwd' ? warningMapUrl : undefined,
+        weatherMapUrl: provider === 'dwd' ? weatherMapUrl : undefined,
+        wildfireMapUrl: provider === 'dwd' ? wildfireMapUrl : undefined,
       },
     })
   }
@@ -894,21 +887,21 @@ async function parseCollectionData(
         content: String(formData.get('content') ?? '').trim(),
         excerpt: String(formData.get('excerpt') ?? '').trim(),
         featuredImage: parseMediaRelation(uploadedFeaturedImageId, formData.get('featuredImage')),
-        publishedAt:
-          toOptionalDateTime(
-            formData.get('publishedAt'),
-            originalDoc?.publishedAt as string | null,
-          ) ?? (parseStatus(formData) === 'published' ? new Date().toISOString() : null),
+        publishedAt: formData.has('publishedAt')
+          ? toOptionalDateTime(
+              formData.get('publishedAt'),
+              originalDoc?.publishedAt as string | null,
+            )
+          : parseStatus(formData) === 'published'
+            ? new Date().toISOString()
+            : null,
         showImagePlaceholder: toBoolean(formData.get('showImagePlaceholder')),
         slug: normalizedSlug(formData.get('slug')),
         title: String(formData.get('title') ?? '').trim(),
       }
     }
     case 'events': {
-      const startsAt = toDateTime(
-        formData.get('startsAt'),
-        originalDoc?.startsAt as string | null,
-      )
+      const startsAt = toDateTime(formData.get('startsAt'), originalDoc?.startsAt as string | null)
       if (!startsAt) {
         throw new Error('Beginn ist ein Pflichtfeld.')
       }
@@ -1042,17 +1035,25 @@ export async function loadCollectionDocs(
   payload: Payload,
   user: User,
   collection: EditorialCollectionSlug,
+  { limit = 25, page = 1, where }: { limit?: number; page?: number; where?: Where } = {},
 ) {
   const result = await payload.find({
     collection,
     draft: collection === 'pages' || collection === 'posts',
-    limit: 100,
+    limit,
     overrideAccess: false,
+    page,
     sort: '-updatedAt',
     user,
+    where,
   })
 
-  return result.docs as unknown as Array<Record<string, unknown>>
+  return {
+    docs: result.docs as unknown as Array<Record<string, unknown>>,
+    page: result.page ?? page,
+    totalDocs: result.totalDocs,
+    totalPages: result.totalPages,
+  }
 }
 
 export async function loadCollectionDocById(
@@ -1124,7 +1125,6 @@ export async function deleteCollectionDoc(
     user,
   })
 }
-
 
 const cleanBasePages = [
   {
@@ -1410,9 +1410,7 @@ export async function saveSiteSettings(
     legal: {
       imprintText: String(getLastFormValue(formData, 'legal.imprintText') ?? '').trim(),
       organizationName: String(getLastFormValue(formData, 'legal.organizationName') ?? '').trim(),
-      responsiblePerson: String(
-        getLastFormValue(formData, 'legal.responsiblePerson') ?? '',
-      ).trim(),
+      responsiblePerson: String(getLastFormValue(formData, 'legal.responsiblePerson') ?? '').trim(),
     },
     siteName: String(getLastFormValue(formData, 'siteName') ?? '').trim(),
     smtp: {
@@ -1430,16 +1428,16 @@ export async function saveSiteSettings(
     },
     taglinePrimary: String(getLastFormValue(formData, 'taglinePrimary') ?? '').trim(),
     taglineSecondary: String(getLastFormValue(formData, 'taglineSecondary') ?? '').trim(),
-  theme: {
-    brandColor: String(getLastFormValue(formData, 'theme.brandColor') ?? '').trim(),
-    brandColorStrong: String(getLastFormValue(formData, 'theme.brandColorStrong') ?? '').trim(),
-    brandMark:
-      String(getLastFormValue(formData, 'theme.brandMark') ?? '').trim() === 'none'
-        ? 'none'
-        : 'flame',
-    logo: themeLogoId,
-    surfaceColor: String(getLastFormValue(formData, 'theme.surfaceColor') ?? '').trim(),
-  },
+    theme: {
+      brandColor: String(getLastFormValue(formData, 'theme.brandColor') ?? '').trim(),
+      brandColorStrong: String(getLastFormValue(formData, 'theme.brandColorStrong') ?? '').trim(),
+      brandMark:
+        String(getLastFormValue(formData, 'theme.brandMark') ?? '').trim() === 'none'
+          ? 'none'
+          : 'flame',
+      logo: themeLogoId,
+      surfaceColor: String(getLastFormValue(formData, 'theme.surfaceColor') ?? '').trim(),
+    },
   }
 
   if (groups) {
