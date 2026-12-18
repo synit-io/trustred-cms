@@ -12,7 +12,7 @@ rules for contributors.
 Use the project Node installation before running Node-based commands:
 
 ```bash
-export PATH="$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"
+export PATH="$HOME/.nvm/versions/node/v26.15.1/bin:$PATH"
 ```
 
 ## Install dependencies
@@ -32,8 +32,10 @@ peer requirements.
   requirements in the bundled Next.js lint preset.
 - npm manages the lockfile and installs dependencies in CI and Docker.
 - The minimum Node.js patches are `22.23.5`, `24.22.3`, and `26.13.1` on those
-  release lines. Both `.nvmrc` and Docker use `26.13.1`. Use runtime APIs
-  available on all supported lines even though the type definitions use Node 26.
+  release lines. For Node.js 26, use `26.15.1` or later for the
+  [CVE-2026-143945 security fix](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+  Both `.nvmrc` and Docker pin `26.15.1`. Use runtime APIs available on all
+  supported lines even though the type definitions use Node 26.
 
 Payload 3.90 adds an authentication field for password-reset throttling. Run the
 committed migrations before serving an existing database with the new version.
