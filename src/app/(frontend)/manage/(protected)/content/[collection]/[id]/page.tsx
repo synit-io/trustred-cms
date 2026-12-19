@@ -1,6 +1,14 @@
+import { formatManageDateTime } from '@/lib/trustred/manage-format'
+import { EditorForm, DeleteRecord } from '@/components/trustred/editorial/EditorForm'
+import {
+  editorialFeedback,
+  editorialWrite,
+  requireDeleteConfirmation,
+} from '@/lib/trustred/editorial-write'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
+import { coursePickerOptions } from '@/lib/trustred/courses/picker'
 import { EquipmentCompartmentsEditor } from '@/components/trustred/editorial/EquipmentCompartmentsEditor'
 import { EquipmentFactsEditor } from '@/components/trustred/editorial/EquipmentFactsEditor'
 import { EquipmentHighlightsEditor } from '@/components/trustred/editorial/EquipmentHighlightsEditor'
@@ -154,9 +162,10 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
       : loadCollectionDocById(payload, user, collectionSlug, numericId).catch(() => null),
     payload.find({
       collection: 'media',
-      limit: 100,
+      limit: 25,
+      depth: 0,
       overrideAccess: false,
-      sort: '-updatedAt',
+      sort: ['filename', 'id'],
       user,
     }),
   ])
@@ -172,18 +181,34 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
     url: item.thumbnailURL ?? item.url ?? null,
   }))
 
+  const target = {
+    collection: collectionSlug,
+    id: doc ? Number(doc.id) : null,
+    revision: doc?.updatedAt,
+  }
   async function saveAction(formData: FormData) {
     'use server'
     const { payload, user } = await requireEditorialContext()
-    await saveCollectionDoc(payload, user, collectionSlug, id, formData)
+    const error = await editorialFeedback(() =>
+      editorialWrite(payload, user, target, (req) =>
+        saveCollectionDoc(payload, user, collectionSlug, id, formData, req),
+      ),
+    )
+    if (error) return error
     redirect(`/manage/content/${collectionSlug}`)
   }
 
-  async function deleteAction() {
+  async function deleteAction(data: FormData) {
     'use server'
     const { payload, user } = await requireEditorialContext()
     if (!isNew && doc) {
-      await deleteCollectionDoc(payload, user, collectionSlug, Number(doc.id))
+      const error = await editorialFeedback(async () => {
+        requireDeleteConfirmation(data, Number(doc.id))
+        await editorialWrite(payload, user, target, (req) =>
+          deleteCollectionDoc(payload, user, collectionSlug, Number(doc.id), req),
+        )
+      })
+      if (error) return error
     }
     redirect(`/manage/content/${collectionSlug}`)
   }
@@ -216,66 +241,50 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
 
       {collectionSlug === 'pages' ? (
         <PageEditorForm
-          canDelete={permissions.canDeletePages}
-          deleteAction={deleteAction}
           doc={doc as Page | null}
-          isNew={isNew}
           mediaOptions={mediaOptions}
           saveAction={saveAction}
         />
       ) : collectionSlug === 'posts' ? (
         <PostEditorForm
-          deleteAction={deleteAction}
           doc={doc as Post | null}
-          isNew={isNew}
           mediaOptions={mediaOptions}
           saveAction={saveAction}
         />
       ) : collectionSlug === 'events' ? (
         <EventEditorForm
-          deleteAction={deleteAction}
           doc={doc as PayloadEvent | null}
-          isNew={isNew}
           mediaOptions={mediaOptions}
           saveAction={saveAction}
         />
       ) : collectionSlug === 'operations' ? (
         <OperationEditorForm
-          deleteAction={deleteAction}
           doc={doc as Operation | null}
-          isNew={isNew}
           mediaOptions={mediaOptions}
           saveAction={saveAction}
         />
       ) : collectionSlug === 'crew' ? (
         <CrewEditorForm
-          deleteAction={deleteAction}
           doc={doc as Crew | null}
-          isNew={isNew}
           mediaOptions={mediaOptions}
           saveAction={saveAction}
         />
       ) : collectionSlug === 'equipment' ? (
         <EquipmentEditorForm
-          deleteAction={deleteAction}
           doc={doc as Equipment | null}
-          isNew={isNew}
           mediaOptions={mediaOptions}
           saveAction={saveAction}
         />
       ) : collectionSlug === 'faqs' ? (
-        <FaqEditorForm
-          deleteAction={deleteAction}
-          doc={doc as Faq | null}
-          isNew={isNew}
-          saveAction={saveAction}
-        />
+        <FaqEditorForm doc={doc as Faq | null} saveAction={saveAction} />
       ) : (
-        <GenericEditorForm
-          collectionSlug={collectionSlug}
-          deleteAction={deleteAction}
-          doc={doc}
-          isNew={isNew}
+        <GenericEditorForm saveAction={saveAction} collectionSlug={collectionSlug} doc={doc} />
+      )}
+      {doc && (collectionSlug !== 'pages' || permissions.canDeletePages) && (
+        <DeleteRecord
+          id={Number(doc.id)}
+          title={String(doc[config.titleField] ?? doc.id)}
+          action={deleteAction}
         />
       )}
     </div>
@@ -283,34 +292,18 @@ export default async function ManageCollectionEditorPage({ params }: Props) {
 }
 
 function GenericEditorForm({
+  saveAction,
   collectionSlug,
-  deleteAction,
   doc,
-  isNew,
 }: {
+  saveAction: (data: FormData) => Promise<string | void>
   collectionSlug: keyof typeof editorialCollections
-  deleteAction: () => Promise<void>
   doc: Record<string, unknown> | null
-  isNew: boolean
 }) {
   const config = editorialCollections[collectionSlug]
 
   return (
-    <form
-      action={async (formData) => {
-        'use server'
-        const { payload, user } = await requireEditorialContext()
-        await saveCollectionDoc(
-          payload,
-          user,
-          collectionSlug,
-          isNew ? 'new' : String(doc?.id ?? ''),
-          formData,
-        )
-        redirect(`/manage/content/${collectionSlug}`)
-      }}
-      className="ff-card"
-    >
+    <EditorForm action={saveAction} className="ff-card">
       <div className="ff-form-grid">
         {config.fields.map((field) => {
           const value = doc
@@ -376,52 +369,44 @@ function GenericEditorForm({
         <button className="ff-btn-accent" type="submit">
           Speichern
         </button>
-        {!isNew ? (
-          <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-            Löschen
-          </button>
-        ) : null}
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
 async function PageEditorForm({
-  canDelete,
-  deleteAction,
   doc,
-  isNew,
   mediaOptions,
   saveAction,
 }: {
-  canDelete: boolean
-  deleteAction: () => Promise<void>
   doc: Page | null
-  isNew: boolean
   mediaOptions: MediaOption[]
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
   const { payload, user } = await requireEditorialContext()
-  const [warningPresets, forms, equipment] = await Promise.all([
+  const [courses, warningPresets, forms, equipment] = await Promise.all([
+    coursePickerOptions(payload),
     payload.find({
       collection: 'warning-presets',
-      limit: 200,
+      pagination: false,
       overrideAccess: false,
       sort: 'label',
       user,
     }) as Promise<{ docs: WarningPreset[] }>,
     payload.find({
       collection: 'forms',
-      limit: 100,
+      limit: 25,
+      depth: 0,
       overrideAccess: false,
-      sort: 'title',
+      sort: ['title', 'id'],
       user,
     }) as Promise<{ docs: Form[] }>,
     payload.find({
       collection: 'equipment',
-      limit: 100,
+      limit: 25,
+      depth: 0,
       overrideAccess: false,
-      sort: 'name',
+      sort: ['name', 'id'],
       user,
     }) as Promise<{ docs: Equipment[] }>,
   ])
@@ -438,7 +423,7 @@ async function PageEditorForm({
   }))
 
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -509,6 +494,12 @@ async function PageEditorForm({
       </section>
 
       <PageBlockBuilder
+        courseOptions={
+          courses?.map(({ id, title, startsAt }) => ({
+            id,
+            label: `${title} · ${formatManageDateTime(startsAt)}`,
+          })) ?? null
+        }
         equipmentOptions={equipmentOptions}
         formOptions={formOptions}
         initialLayout={getEditablePageLayout(doc?.layout)}
@@ -522,32 +513,23 @@ async function PageEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew && canDelete ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
 function EquipmentEditorForm({
-  deleteAction,
   doc,
-  isNew,
   mediaOptions,
   saveAction,
 }: {
-  deleteAction: () => Promise<void>
   doc: Equipment | null
-  isNew: boolean
   mediaOptions: MediaOption[]
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -656,32 +638,23 @@ function EquipmentEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
 function PostEditorForm({
-  deleteAction,
   doc,
-  isNew,
   mediaOptions,
   saveAction,
 }: {
-  deleteAction: () => Promise<void>
   doc: Post | null
-  isNew: boolean
   mediaOptions: MediaOption[]
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -798,32 +771,26 @@ function PostEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
-function EventEditorForm({
-  deleteAction,
+async function EventEditorForm({
   doc,
-  isNew,
   mediaOptions,
   saveAction,
 }: {
-  deleteAction: () => Promise<void>
   doc: PayloadEvent | null
-  isNew: boolean
   mediaOptions: MediaOption[]
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
+  const { payload } = await requireEditorialContext()
+  const currentCourse = toRelationId(doc?.courseId)
+  const options = await coursePickerOptions(payload, { includePast: true })
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -933,13 +900,29 @@ function EventEditorForm({
               rows={7}
             />
           </label>
+          {options || currentCourse ? (
+            <label>
+              Verknüpfter Kurs (optional)
+              <select className="ff-input" name="course" defaultValue={currentCourse ?? ''}>
+                <option value="">Kein Kurs</option>
+                {currentCourse && !options?.some(({ id }) => id === currentCourse) ? (
+                  <option value={currentCourse}>Bisheriger Kurs (nicht öffentlich)</option>
+                ) : null}
+                {options?.map(({ id, title, startsAt }) => (
+                  <option key={id} value={id}>
+                    {title} · {formatManageDateTime(startsAt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="inline-flex items-center gap-2">
             <input
               defaultChecked={Boolean(doc?.registrationEnabled)}
               name="registrationEnabled"
               type="checkbox"
             />
-            Anmeldung aktiv
+            Anmeldung aktiv (nur ohne Kurs)
           </label>
         </div>
       </section>
@@ -958,32 +941,23 @@ function EventEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
 function OperationEditorForm({
-  deleteAction,
   doc,
-  isNew,
   mediaOptions,
   saveAction,
 }: {
-  deleteAction: () => Promise<void>
   doc: Operation | null
-  isNew: boolean
   mediaOptions: MediaOption[]
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -1107,32 +1081,23 @@ function OperationEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
 function CrewEditorForm({
-  deleteAction,
   doc,
-  isNew,
   mediaOptions,
   saveAction,
 }: {
-  deleteAction: () => Promise<void>
   doc: Crew | null
-  isNew: boolean
   mediaOptions: MediaOption[]
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -1219,30 +1184,21 @@ function CrewEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
 function FaqEditorForm({
-  deleteAction,
   doc,
-  isNew,
   saveAction,
 }: {
-  deleteAction: () => Promise<void>
   doc: Faq | null
-  isNew: boolean
-  saveAction: (formData: FormData) => Promise<void>
+  saveAction: (formData: FormData) => Promise<string | void>
 }) {
   return (
-    <form action={saveAction} className="grid gap-6">
+    <EditorForm action={saveAction} className="grid gap-6">
       <section className="ff-card">
         <div className="ff-form-grid">
           <label>
@@ -1293,13 +1249,8 @@ function FaqEditorForm({
           <button className="ff-btn-accent" type="submit">
             Speichern
           </button>
-          {!isNew ? (
-            <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-              Löschen
-            </button>
-          ) : null}
         </div>
       </div>
-    </form>
+    </EditorForm>
   )
 }

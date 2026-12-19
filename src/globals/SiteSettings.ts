@@ -1,3 +1,4 @@
+import { validThemeColor } from '@/lib/trustred/theme'
 import type { GlobalConfig } from 'payload'
 
 import { hasRole, trustredRoles, userHasRole } from '@/access/hasRole'
@@ -60,16 +61,28 @@ export const SiteSettings: GlobalConfig = {
       fields: [
         {
           name: 'brandColor',
+          validate: (value: string | null | undefined) =>
+            !value ||
+            validThemeColor(value, false) ||
+            'Bitte #RRGGBB mit dunkler Marke und hellem Hintergrund verwenden.',
           type: 'text',
           defaultValue: '#871d33',
         },
         {
           name: 'brandColorStrong',
+          validate: (value: string | null | undefined) =>
+            !value ||
+            validThemeColor(value, false) ||
+            'Bitte #RRGGBB mit dunkler Marke und hellem Hintergrund verwenden.',
           type: 'text',
           defaultValue: '#6d1729',
         },
         {
           name: 'surfaceColor',
+          validate: (value: string | null | undefined) =>
+            !value ||
+            validThemeColor(value, true) ||
+            'Bitte #RRGGBB mit dunkler Marke und hellem Hintergrund verwenden.',
           type: 'text',
           defaultValue: '#f7f7f4',
         },

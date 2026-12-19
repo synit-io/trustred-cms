@@ -5,7 +5,12 @@ import { getEditorialPermissions, requireEditorialContext } from '@/lib/trustred
 import { formatManageDateTime } from '@/lib/trustred/manage-format'
 import type { Form } from '@/payload-types'
 
-export default async function ManageFormsPage() {
+export default async function ManageFormsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; page?: string }>
+}) {
+  const params = await searchParams
   const { payload, user } = await requireEditorialContext()
   const permissions = getEditorialPermissions(user)
 
@@ -13,16 +18,34 @@ export default async function ManageFormsPage() {
     redirect('/manage')
   }
 
-  const forms = await payload.find({
+  const query = String(params.q ?? '')
+    .trim()
+    .slice(0, 120)
+  const page = Math.max(1, Number.parseInt(String(params.page), 10) || 1)
+  const result = await payload.find({
     collection: 'forms',
-    limit: 100,
+    limit: 25,
     overrideAccess: false,
-    sort: 'title',
+    sort: ['title', 'id'],
+    page,
+    where: query ? { title: { contains: query } } : undefined,
     user,
   })
 
   return (
     <div className="grid gap-6">
+      <form className="ff-card" method="get">
+        <label>
+          Suche
+          <input name="q" className="ff-input" defaultValue={query} />
+        </label>
+        <button className="ff-btn-ghost" type="submit">
+          Suchen
+        </button>
+        <span>{result.totalDocs} Treffer </span>
+        {page > 1 && <Link href={{ query: { q: query, page: page - 1 } }}>Zurück </Link>}
+        {result.hasNextPage && <Link href={{ query: { q: query, page: page + 1 } }}>Weiter</Link>}
+      </form>
       <section className="ff-card flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <p className="ff-kicker">Formulare</p>
@@ -60,7 +83,7 @@ export default async function ManageFormsPage() {
               </tr>
             </thead>
             <tbody>
-              {(forms.docs as Form[]).map((form) => (
+              {(result.docs as Form[]).map((form) => (
                 <tr className="border-b border-neutral-100" key={String(form.id)}>
                   <td className="py-3 pr-4">
                     <div className="grid gap-1">
@@ -82,7 +105,7 @@ export default async function ManageFormsPage() {
                   </td>
                 </tr>
               ))}
-              {forms.docs.length === 0 ? (
+              {result.docs.length === 0 ? (
                 <tr>
                   <td className="py-6 text-neutral-600" colSpan={5}>
                     Noch keine Formulare vorhanden.

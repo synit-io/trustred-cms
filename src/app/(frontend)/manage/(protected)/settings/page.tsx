@@ -1,3 +1,6 @@
+import { ThemePreview } from '@/components/trustred/ThemePreview'
+import { EditorForm } from '@/components/trustred/editorial/EditorForm'
+import { editorialFeedback, editorialWrite } from '@/lib/trustred/editorial-write'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
@@ -36,9 +39,10 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
     }) as Promise<SiteSetting>,
     payload.find({
       collection: 'media',
-      limit: 100,
+      limit: 25,
+      depth: 0,
       overrideAccess: false,
-      sort: '-updatedAt',
+      sort: ['filename', 'id'],
       user,
     }),
   ])
@@ -51,7 +55,10 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
   }))
   const resolvedSearchParams = (await searchParams) ?? {}
   const statusCode = readSearchValue(resolvedSearchParams.status)
-  const statusMessages: Record<string, { message: string; tone: 'danger' | 'success' | 'warning' }> = {
+  const statusMessages: Record<
+    string,
+    { message: string; tone: 'danger' | 'success' | 'warning' }
+  > = {
     demo_cleared: {
       message: 'Demo-Daten gelöscht. Clean-Starter-Struktur wurde erstellt.',
       tone: 'success',
@@ -70,17 +77,35 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
   }
   const status = statusCode ? statusMessages[statusCode] : undefined
 
+  const settingsId = settings.id
+  const revision = settings.updatedAt
   async function action(formData: FormData) {
     'use server'
     const { payload, user } = await requireEditorialContext()
-    await saveSiteSettings(payload, user, formData)
+    const error = await editorialFeedback(() =>
+      editorialWrite(
+        payload,
+        user,
+        { collection: 'site-settings', id: settingsId, revision },
+        (req) => saveSiteSettings(payload, user, formData, { req }),
+      ),
+    )
+    if (error) return error
     redirect('/manage/settings?status=saved')
   }
 
   async function testSmtpAction(formData: FormData) {
     'use server'
     const { payload, user } = await requireEditorialContext()
-    await saveSiteSettings(payload, user, formData)
+    const error = await editorialFeedback(() =>
+      editorialWrite(
+        payload,
+        user,
+        { collection: 'site-settings', id: settingsId, revision },
+        (req) => saveSiteSettings(payload, user, formData, { req }),
+      ),
+    )
+    if (error) return error
 
     let nextStatus: 'smtp_failed' | 'smtp_sent' | 'smtp_skipped'
     try {
@@ -105,10 +130,17 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
   }
 
   return (
-    <form action={action} className="grid gap-6">
+    <EditorForm
+      action={action}
+      extraActions={{ testSmtpAction, clearDemoDataAction }}
+      className="grid gap-6"
+    >
       <section className="ff-card">
         <p className="ff-kicker">Globale Einstellungen</p>
         <h2 className="text-3xl">Site Shell</h2>
+        <Link className="underline" href="/manage/settings/courses">
+          Kurse und PayPal
+        </Link>
       </section>
 
       {status ? (
@@ -197,30 +229,13 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
 
       <section className="ff-card">
         <div className="ff-form-grid">
-          <label>
-            Brand Color
-            <input
-              className="ff-input"
-              defaultValue={String(settings.theme?.brandColor ?? '')}
-              name="theme.brandColor"
-            />
-          </label>
-          <label>
-            Brand Strong
-            <input
-              className="ff-input"
-              defaultValue={String(settings.theme?.brandColorStrong ?? '')}
-              name="theme.brandColorStrong"
-            />
-          </label>
-          <label>
-            Surface Color
-            <input
-              className="ff-input"
-              defaultValue={String(settings.theme?.surfaceColor ?? '')}
-              name="theme.surfaceColor"
-            />
-          </label>
+          <ThemePreview
+            initial={{
+              brandColor: settings.theme?.brandColor ?? '',
+              brandColorStrong: settings.theme?.brandColorStrong ?? '',
+              surfaceColor: settings.theme?.surfaceColor ?? '',
+            }}
+          />
         </div>
       </section>
 
@@ -229,8 +244,8 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
           <p className="ff-kicker">Logo & Bildmarke</p>
           <h3 className="text-2xl">Kopfzeile und Footer</h3>
           <p className="mt-2 text-sm leading-6 text-neutral-600">
-            Ein hochgeladenes Logo ersetzt die Bildmarke neben dem Seitennamen. Empfohlen: PNG
-            oder JPG mit mindestens 160 px Höhe, quadratisch oder als Wort-Bild-Marke.
+            Ein hochgeladenes Logo ersetzt die Bildmarke neben dem Seitennamen. Empfohlen: PNG oder
+            JPG mit mindestens 160 px Höhe, quadratisch oder als Wort-Bild-Marke.
           </p>
         </div>
         <div className="ff-form-grid md:grid-cols-2">
@@ -455,7 +470,7 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
           </label>
           <button
             className="ff-btn-ghost w-full md:w-fit"
-            formAction={testSmtpAction}
+            data-action="testSmtpAction"
             type="submit"
           >
             Verbindung testen
@@ -492,11 +507,7 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
             Formulare und Warn-Presets werden ergänzt.
           </p>
         </div>
-        <button
-          className="ff-btn-danger w-fit"
-          formAction={clearDemoDataAction}
-          type="submit"
-        >
+        <button className="ff-btn-danger w-fit" data-action="clearDemoDataAction" type="submit">
           Demo Daten löschen
         </button>
       </section>
@@ -504,6 +515,6 @@ export default async function ManageSettingsPage({ searchParams }: Props) {
       <button className="ff-btn-accent w-fit" type="submit">
         Einstellungen speichern
       </button>
-    </form>
+    </EditorForm>
   )
 }

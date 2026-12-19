@@ -1,8 +1,10 @@
+import { EditorialConflict } from './editorial-write'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
-import { createLocalReq, type Payload, type Where } from 'payload'
+import { createLocalReq, type Payload, type PayloadRequest, type Where } from 'payload'
 
+import { getManagementAccess } from '@/access/courses'
 import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { getPayloadClient } from '@/lib/trustred/cms'
 import { sanitizeHtmlFragment } from '@/lib/trustred/html'
@@ -201,6 +203,14 @@ export function getEditorialPermissions(user: User | null | undefined) {
     // Pages carry the public navigation, so deleting them stays with the super admins.
     canDeletePages: userHasRole(user, trustredRoles.superAdmin),
   }
+}
+
+export async function requireManagementContext() {
+  const { payload, user } = await getEditorialContext()
+  if (!user) redirect('/manage/login')
+  const access = await getManagementAccess(payload, user)
+  if (!access.landing) redirect('/manage/login')
+  return { payload, user, access }
 }
 
 export async function requireEditorialContext() {
@@ -478,7 +488,12 @@ function parseEquipmentHighlights(formData: FormData) {
   })
 }
 
-async function parseEquipmentCompartments(payload: Payload, user: User, formData: FormData) {
+async function parseEquipmentCompartments(
+  payload: Payload,
+  user: User,
+  formData: FormData,
+  req?: PayloadRequest,
+) {
   const count = parseCount(formData.get('compartments.count'))
 
   const compartments = []
@@ -495,7 +510,7 @@ async function parseEquipmentCompartments(payload: Payload, user: User, formData
       )
     }
 
-    const uploadedImageId = await createUploadedMedia(payload, user, formData, {
+    const uploadedImageId = await createUploadedMedia(payload, user, formData, req, {
       altField: `compartments.${index}.imageUploadAlt`,
       captionField: `compartments.${index}.imageUploadCaption`,
       category: 'equipment',
@@ -519,6 +534,7 @@ async function createUploadedMedia(
   payload: Payload,
   user: User,
   formData: FormData,
+  req: PayloadRequest | undefined,
   {
     altField,
     captionField,
@@ -540,7 +556,12 @@ async function createUploadedMedia(
   const alt = String(formData.get(altField) ?? '').trim() || upload.name.replace(/\.[^.]+$/, '')
   const caption = toOptionalString(formData.get(captionField))
 
+  if (req?.context.validateOnly) return undefined
+  const prefix = req?.context.inlineUploadPrefix
+  const index = req ? Number(req.context.inlineUploadCount ?? 0) + 1 : 0
+  if (req) req.context.inlineUploadCount = index
   const media = await payload.create({
+    req,
     collection: 'media',
     data: {
       alt,
@@ -550,7 +571,9 @@ async function createUploadedMedia(
     file: {
       data: Buffer.from(await upload.arrayBuffer()),
       mimetype: upload.type,
-      name: upload.name,
+      name: prefix
+        ? String(prefix) + index + '-' + upload.name.replace(/[^a-zA-Z0-9._-]/g, '-')
+        : upload.name,
       size: upload.size,
     },
     overrideAccess: false,
@@ -564,6 +587,7 @@ async function parsePageLayout(
   payload: Payload,
   user: User,
   formData: FormData,
+  req?: PayloadRequest,
 ): Promise<Page['layout']> {
   const rawOverride = String(formData.get('layoutRawOverride') ?? '').trim()
 
@@ -591,7 +615,7 @@ async function parsePageLayout(
     }
 
     if (blockType === 'hero') {
-      const uploadedHeroImageId = await createUploadedMedia(payload, user, formData, {
+      const uploadedHeroImageId = await createUploadedMedia(payload, user, formData, req, {
         altField: `${prefix}.heroImageUploadAlt`,
         captionField: `${prefix}.heroImageUploadCaption`,
         category: 'general',
@@ -880,6 +904,7 @@ async function parseCollectionData(
   collection: EditorialCollectionSlug,
   formData: FormData,
   originalDoc?: Record<string, unknown> | null,
+  req?: PayloadRequest,
 ) {
   const normalizedSlug = (value: FormDataEntryValue | null) =>
     toPublicSlug(String(value ?? '').trim())
@@ -888,7 +913,7 @@ async function parseCollectionData(
     case 'pages':
       return {
         _status: parseStatus(formData),
-        layout: await parsePageLayout(payload, user, formData),
+        layout: await parsePageLayout(payload, user, formData, req),
         navigationLabel: String(formData.get('navigationLabel') ?? '').trim(),
         navigationOrder: parseNumber(formData.get('navigationOrder'), 100) ?? 100,
         showInNavigation: toBoolean(formData.get('showInNavigation')),
@@ -897,7 +922,7 @@ async function parseCollectionData(
         title: String(formData.get('title') ?? '').trim(),
       }
     case 'posts': {
-      const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, {
+      const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, req, {
         altField: 'featuredImageUploadAlt',
         captionField: 'featuredImageUploadCaption',
         category: 'news',
@@ -935,13 +960,16 @@ async function parseCollectionData(
         throw new Error('Das Ende muss nach dem Beginn liegen.')
       }
 
-      const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, {
+      const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, req, {
         altField: 'featuredImageUploadAlt',
         captionField: 'featuredImageUploadCaption',
         category: 'events',
         fileField: 'featuredImageUpload',
       })
       return {
+        ...(formData.has('course')
+          ? { courseId: formData.get('course') ? Number(formData.get('course')) : null }
+          : {}),
         eventType: String(formData.get('eventType') ?? '').trim(),
         featuredImage: parseMediaRelation(uploadedFeaturedImageId, formData.get('featuredImage')),
         location: String(formData.get('location') ?? '').trim(),
@@ -964,7 +992,7 @@ async function parseCollectionData(
         throw new Error('Beginn ist ein Pflichtfeld.')
       }
 
-      const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, {
+      const uploadedFeaturedImageId = await createUploadedMedia(payload, user, formData, req, {
         altField: 'featuredImageUploadAlt',
         captionField: 'featuredImageUploadCaption',
         category: 'operations',
@@ -984,7 +1012,7 @@ async function parseCollectionData(
       }
     }
     case 'crew': {
-      const uploadedPortraitId = await createUploadedMedia(payload, user, formData, {
+      const uploadedPortraitId = await createUploadedMedia(payload, user, formData, req, {
         altField: 'portraitUploadAlt',
         captionField: 'portraitUploadCaption',
         category: 'team',
@@ -1001,7 +1029,7 @@ async function parseCollectionData(
       }
     }
     case 'equipment': {
-      const uploadedHeroImageId = await createUploadedMedia(payload, user, formData, {
+      const uploadedHeroImageId = await createUploadedMedia(payload, user, formData, req, {
         altField: 'heroImageUploadAlt',
         captionField: 'heroImageUploadCaption',
         category: 'equipment',
@@ -1009,7 +1037,7 @@ async function parseCollectionData(
       })
       return {
         callSign: String(formData.get('callSign') ?? '').trim(),
-        compartments: await parseEquipmentCompartments(payload, user, formData),
+        compartments: await parseEquipmentCompartments(payload, user, formData, req),
         facts: parseEquipmentFacts(formData),
         heroImage: parseMediaRelation(uploadedHeroImageId, formData.get('heroImage')),
         highlights: parseEquipmentHighlights(formData),
@@ -1099,6 +1127,7 @@ export async function saveCollectionDoc(
   collection: EditorialCollectionSlug,
   id: string | null,
   formData: FormData,
+  req?: PayloadRequest,
 ) {
   const originalDoc =
     id && id !== 'new' && ['posts', 'events', 'operations'].includes(collection)
@@ -1106,11 +1135,38 @@ export async function saveCollectionDoc(
           collection,
           draft: collection === 'posts',
           id: Number(id),
+          req,
           overrideAccess: false,
           user,
         })) as unknown as Record<string, unknown>)
       : null
-  const data = await parseCollectionData(payload, user, collection, formData, originalDoc)
+  if (req && Array.from(formData.values()).some((entry) => entry instanceof File && entry.size)) {
+    req.context.validateOnly = true
+    const candidate = await parseCollectionData(
+      payload,
+      user,
+      collection,
+      formData,
+      originalDoc,
+      req,
+    )
+    delete req.context.validateOnly
+    // Do the inexpensive structural and required-text checks before storage I/O.
+    // Payload still validates the completed relationships in the transaction.
+    if (!('_status' in candidate && candidate._status === 'draft')) {
+      for (const field of payload.collections[collection].config.fields) {
+        if (
+          (field.type === 'text' || field.type === 'textarea') &&
+          field.required &&
+          field.name in candidate &&
+          !Reflect.get(candidate, field.name)
+        ) {
+          throw new EditorialConflict('Bitte fülle das Pflichtfeld „' + field.name + '“ aus.')
+        }
+      }
+    }
+  }
+  const data = await parseCollectionData(payload, user, collection, formData, originalDoc, req)
   const draft =
     (collection === 'pages' || collection === 'posts') && parseStatus(formData) === 'draft'
 
@@ -1120,6 +1176,7 @@ export async function saveCollectionDoc(
       data,
       draft,
       id: Number(id),
+      req,
       overrideAccess: false,
       user,
     } as never)
@@ -1129,6 +1186,7 @@ export async function saveCollectionDoc(
     collection,
     data,
     draft,
+    req,
     overrideAccess: false,
     user,
   } as never)
@@ -1139,10 +1197,38 @@ export async function deleteCollectionDoc(
   user: User,
   collection: EditorialCollectionSlug,
   id: number,
+  req?: PayloadRequest,
 ) {
+  if (collection === 'equipment' || collection === 'pages') {
+    for (const draft of [true, false]) {
+      const references = await payload.find({
+        collection: 'pages',
+        req,
+        overrideAccess: true,
+        limit: 1,
+        depth: 0,
+        draft,
+        select: { title: true },
+        where:
+          collection === 'pages'
+            ? { parent: { equals: id } }
+            : {
+                or: [
+                  { 'layout.equipment': { equals: id } },
+                  { 'layout.featuredEquipment': { equals: id } },
+                ],
+              },
+      })
+      if (references.totalDocs)
+        throw new EditorialConflict(
+          'Andere Seiten verweisen auf diesen Eintrag. Bitte entferne zuerst die Verweise.',
+        )
+    }
+  }
   return payload.delete({
     collection,
     id,
+    req,
     overrideAccess: false,
     user,
   })
@@ -1393,10 +1479,11 @@ export async function saveSiteSettings(
   payload: Payload,
   user: User,
   formData: FormData,
-  { groups }: { groups?: SettingsGroup[] } = {},
+  { groups, req }: { groups?: SettingsGroup[]; req?: PayloadRequest } = {},
 ) {
   const currentSettings = (await payload.findGlobal({
     slug: 'site-settings',
+    req,
     overrideAccess: false,
     user,
   })) as SiteSetting
@@ -1473,6 +1560,7 @@ export async function saveSiteSettings(
 
   return payload.updateGlobal({
     slug: 'site-settings',
+    req,
     data: data as never,
     overrideAccess: false,
     user,
@@ -1509,7 +1597,12 @@ export async function sendSmtpTestEmail(
   }
 }
 
-export async function saveWarningSettings(payload: Payload, user: User, formData: FormData) {
+export async function saveWarningSettings(
+  payload: Payload,
+  user: User,
+  formData: FormData,
+  revisions?: Record<number, string>,
+) {
   const { presets, removedIds } = parseWarningPresets(formData)
   const keys = new Set<string>()
   for (const { preset } of presets) {
@@ -1543,6 +1636,15 @@ export async function saveWarningSettings(payload: Payload, user: User, formData
       user,
     })
     const existingById = new Map(existing.docs.map((preset) => [preset.id, preset]))
+
+    if (revisions)
+      for (const id of [
+        ...removedIds,
+        ...presets.flatMap((preset) => (preset.id ? [preset.id] : [])),
+      ]) {
+        if (!revisions[id] || revisions[id] !== existingById.get(id)?.updatedAt)
+          throw new EditorialConflict()
+      }
 
     // Only rows the editor explicitly removed are deleted. Presets outside the
     // rendered page (for example the 201st record) stay untouched.

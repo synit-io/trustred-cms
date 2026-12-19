@@ -1,3 +1,9 @@
+import { EditorForm, DeleteRecord } from '@/components/trustred/editorial/EditorForm'
+import {
+  editorialFeedback,
+  editorialWrite,
+  requireDeleteConfirmation,
+} from '@/lib/trustred/editorial-write'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
@@ -50,21 +56,37 @@ export default async function ManageFormEditorPage({ params }: Props) {
     notFound()
   }
 
+  const target = {
+    collection: 'forms' as const,
+    id: doc ? Number(doc.id) : null,
+    revision: doc?.updatedAt,
+  }
   async function saveAction(formData: FormData) {
     'use server'
 
     const { payload, user } = await requireEditorialContext()
-    await saveEditorialForm(payload, user, id, formData)
+    const error = await editorialFeedback(() =>
+      editorialWrite(payload, user, target, (req) =>
+        saveEditorialForm(payload, user, id, formData, req),
+      ),
+    )
+    if (error) return error
     redirect('/manage/forms')
   }
 
-  async function deleteAction() {
+  async function deleteAction(data: FormData) {
     'use server'
 
     const { payload, user } = await requireEditorialContext()
 
     if (!isNew && doc) {
-      await deleteEditorialForm(payload, user, doc.id)
+      const error = await editorialFeedback(async () => {
+        requireDeleteConfirmation(data, Number(doc.id))
+        await editorialWrite(payload, user, target, (req) =>
+          deleteEditorialForm(payload, user, doc.id, req),
+        )
+      })
+      if (error) return error
     }
 
     redirect('/manage/forms')
@@ -86,7 +108,7 @@ export default async function ManageFormEditorPage({ params }: Props) {
         </Link>
       </section>
 
-      <form action={saveAction} className="grid gap-6">
+      <EditorForm action={saveAction} className="grid gap-6">
         <section className="ff-card">
           <div className="ff-form-grid">
             <label>
@@ -149,14 +171,12 @@ export default async function ManageFormEditorPage({ params }: Props) {
             <button className="ff-btn-accent" type="submit">
               Speichern
             </button>
-            {!isNew && canManageSettings ? (
-              <button className="ff-btn-danger" formAction={deleteAction} type="submit">
-                Löschen
-              </button>
-            ) : null}
           </div>
         </section>
-      </form>
+      </EditorForm>
+      {doc && canManageSettings && (
+        <DeleteRecord id={doc.id} title={doc.title} action={deleteAction} />
+      )}
     </div>
   )
 }

@@ -1,3 +1,6 @@
+import { EditorForm } from '@/components/trustred/editorial/EditorForm'
+import { editorialFeedback } from '@/lib/trustred/editorial-write'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import {
@@ -45,11 +48,17 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
   const status = readSearchValue(params.status)?.trim() ?? ''
   const message = readSearchValue(params.message)?.trim() ?? ''
 
+  const query = String(params.q ?? '')
+    .trim()
+    .slice(0, 120)
+  const page = Math.max(1, Number.parseInt(String(params.page), 10) || 1)
   const result = await payload.find({
     collection: 'warning-presets',
-    limit: 200,
+    limit: 25,
     overrideAccess: false,
-    sort: 'label',
+    sort: ['label', 'id'],
+    page,
+    where: query ? { label: { contains: query } } : undefined,
     user,
   })
 
@@ -81,10 +90,14 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
     },
   ]
 
+  const revisions = Object.fromEntries(customPresets.map((row) => [row.id, row.updatedAt]))
   async function action(formData: FormData) {
     'use server'
     const { payload, user } = await requireEditorialContext()
-    await saveWarningSettings(payload, user, formData)
+    const error = await editorialFeedback(() =>
+      saveWarningSettings(payload, user, formData, revisions),
+    )
+    if (error) return error
     redirect('/manage/warnings?status=success&message=Custom-Presets+gespeichert')
   }
 
@@ -104,6 +117,18 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
 
   return (
     <div className="grid gap-6">
+      <form className="ff-card" method="get">
+        <label>
+          Suche
+          <input name="q" className="ff-input" defaultValue={query} />
+        </label>
+        <button className="ff-btn-ghost" type="submit">
+          Suchen
+        </button>
+        <span>{result.totalDocs} Treffer </span>
+        {page > 1 && <Link href={{ query: { q: query, page: page - 1 } }}>Zurück </Link>}
+        {result.hasNextPage && <Link href={{ query: { q: query, page: page + 1 } }}>Weiter</Link>}
+      </form>
       <section className="ff-card">
         <p className="ff-kicker">Warnungen</p>
         <h2 className="text-3xl">DWD- und NINA-Presets</h2>
@@ -257,7 +282,7 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
         </div>
       </section>
 
-      <form action={action} className="ff-card grid gap-4">
+      <EditorForm action={action} className="ff-card grid gap-4">
         <div>
           <p className="ff-kicker">Eigene Presets</p>
           <h3 className="text-2xl">Custom verwalten</h3>
@@ -405,7 +430,7 @@ export default async function ManageWarningsPage({ searchParams }: Props) {
         <button className="ff-btn-accent w-fit" type="submit">
           Custom-Presets speichern
         </button>
-      </form>
+      </EditorForm>
     </div>
   )
 }

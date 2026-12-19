@@ -56,7 +56,7 @@ export type WarningSnapshot = {
   status?: 'error' | 'fallback' | 'live'
   updatedAt?: string
   // Separate warning data availability from optional forecasts and maps.
-  warningFeedState: 'available' | 'partial' | 'unavailable'
+  warningFeedState: 'available' | 'partial' | 'unavailable' | 'stale'
 }
 
 const DWD_USER_AGENT = 'Trustred-CMS/1.0'
@@ -293,7 +293,7 @@ const getCachedDwdWarnings = unstable_cache(
       'https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json',
       {
         attempts: 1,
-        next: { revalidate: WARNING_FEED_REVALIDATE_SECONDS },
+        cache: 'no-store',
         timeoutMs: DWD_FORECAST_TIMEOUT_MS,
       },
     )
@@ -333,9 +333,9 @@ const getCachedDwdWarnings = unstable_cache(
     ) {
       throw new Error('Unexpected DWD warnings payload format')
     }
-    return { time: payload.time, warnings: payload.warnings }
+    return { fetchedAt: new Date().toISOString(), time: payload.time, warnings: payload.warnings }
   },
-  ['trustred-dwd-warnings-v2'],
+  ['trustred-dwd-warnings-v3'],
   {
     revalidate: WARNING_FEED_REVALIDATE_SECONDS,
     tags: ['trustred-warnings', 'trustred-warnings-dwd'],
@@ -424,7 +424,7 @@ const getCachedNinaDashboard = unstable_cache(
       `https://warnung.bund.de/api31/dashboard/${encodeURIComponent(ars)}.json`,
       {
         attempts: 1,
-        next: { revalidate: WARNING_FEED_REVALIDATE_SECONDS },
+        cache: 'no-store',
         timeoutMs: DWD_FORECAST_TIMEOUT_MS,
       },
     )
@@ -453,9 +453,9 @@ const getCachedNinaDashboard = unstable_cache(
     ) {
       throw new Error('Unexpected NINA dashboard payload format')
     }
-    return dashboard
+    return { dashboard, fetchedAt: new Date().toISOString() }
   },
-  ['trustred-nina-dashboard'],
+  ['trustred-nina-dashboard-v2'],
   {
     revalidate: WARNING_FEED_REVALIDATE_SECONDS,
     tags: ['trustred-warnings', 'trustred-warnings-nina'],
@@ -468,7 +468,7 @@ const getCachedNinaDetail = unstable_cache(
       `https://warnung.bund.de/api31/warnings/${encodeURIComponent(id)}.json`,
       {
         attempts: 1,
-        next: { revalidate: WARNING_FEED_REVALIDATE_SECONDS },
+        cache: 'no-store',
         timeoutMs: DWD_FORECAST_TIMEOUT_MS,
       },
     )
@@ -584,7 +584,7 @@ async function getDwdSnapshot(config: WarningConfig): Promise<WarningSnapshot> {
   return {
     dwdWeather,
     entries,
-    fetchedAt: new Date().toISOString(),
+    fetchedAt: payload.fetchedAt,
     note:
       entries.length === 0
         ? 'Der Feed ist erreichbar, enthält derzeit aber keine passenden Warnungen.'
@@ -620,7 +620,7 @@ async function getNinaSnapshot(config: WarningConfig): Promise<WarningSnapshot> 
     }
   }
 
-  const dashboard = await getCachedNinaDashboard(ars)
+  const { dashboard, fetchedAt } = await getCachedNinaDashboard(ars)
   const seenEntryKeys = new Set<string>()
   const detailedEntries = await Promise.all(
     dashboard.slice(0, 6).map(async (entry) => {
@@ -668,7 +668,7 @@ async function getNinaSnapshot(config: WarningConfig): Promise<WarningSnapshot> 
 
   return {
     entries,
-    fetchedAt: new Date().toISOString(),
+    fetchedAt,
     note: hasMissingDetails
       ? 'Einzelne NINA-Warndetails konnten nicht geladen werden.'
       : entries.length === 0
@@ -681,8 +681,28 @@ async function getNinaSnapshot(config: WarningConfig): Promise<WarningSnapshot> 
     sourceState: hasMissingDetails ? 'degraded' : entries.length === 0 ? 'empty' : 'ok',
     staleAfterSeconds: WARNING_FEED_REVALIDATE_SECONDS,
     status: hasMissingDetails ? 'fallback' : 'live',
-    updatedAt: new Date().toISOString(),
+    updatedAt: dashboard
+      .map((entry) => toWarningTimestamp(entry.sent))
+      .filter(Boolean)
+      .sort()
+      .at(-1),
     warningFeedState: hasMissingDetails ? 'partial' : 'available',
+  }
+}
+
+export function checkWarningFreshness(
+  snapshot: WarningSnapshot,
+  now = Date.now(),
+): WarningSnapshot {
+  if (snapshot.warningFeedState === 'unavailable') return snapshot
+  const age = now - Date.parse(snapshot.fetchedAt)
+  if (age >= 0 && age < snapshot.staleAfterSeconds * 1000) return snapshot
+  return {
+    ...snapshot,
+    status: 'fallback',
+    warningFeedState: 'stale',
+    sourceState: 'degraded',
+    note: 'Warnungsdaten sind veraltet. Bitte prüfe die offizielle Quelle.',
   }
 }
 
@@ -691,11 +711,11 @@ export async function getWarningSnapshotFromConfig(
 ): Promise<WarningSnapshot | null> {
   try {
     if (config.provider === 'dwd') {
-      return await getDwdSnapshot(config)
+      return checkWarningFreshness(await getDwdSnapshot(config))
     }
 
     if (config.provider === 'nina') {
-      return await getNinaSnapshot(config)
+      return checkWarningFreshness(await getNinaSnapshot(config))
     }
   } catch {
     return {

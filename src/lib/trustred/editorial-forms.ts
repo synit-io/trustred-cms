@@ -1,4 +1,5 @@
-import type { Payload } from 'payload'
+import { EditorialConflict } from './editorial-write'
+import type { Payload, PayloadRequest } from 'payload'
 
 import { trustredRoles, userHasRole } from '@/access/hasRole'
 import { createLexicalTextContent, readLexicalText } from '@/lib/trustred/lexical'
@@ -286,6 +287,7 @@ export async function saveEditorialForm(
   user: User,
   id: string,
   formData: FormData,
+  req?: PayloadRequest,
 ) {
   const title = String(formData.get('title') ?? '').trim()
   const submitButtonLabel = toOptionalString(formData.get('submitButtonLabel'))
@@ -330,6 +332,7 @@ export async function saveEditorialForm(
       collection: 'forms',
       data,
       id: Number(id),
+      req,
       overrideAccess: false,
       user,
     })
@@ -338,15 +341,34 @@ export async function saveEditorialForm(
   return payload.create({
     collection: 'forms',
     data,
+    req,
     overrideAccess: false,
     user,
   })
 }
 
-export async function deleteEditorialForm(payload: Payload, user: User, id: number) {
-  const [pageReferences, submissions] = await Promise.all([
+export async function deleteEditorialForm(
+  payload: Payload,
+  user: User,
+  id: number,
+  req?: PayloadRequest,
+) {
+  if (!userHasRole(user, trustredRoles.settings)) throw new EditorialConflict('Keine Berechtigung.')
+  const [draftReferences, pageReferences, submissions] = await Promise.all([
+    payload.find({
+      collection: 'pages',
+      draft: true,
+      req,
+      overrideAccess: true,
+      depth: 0,
+      limit: 1,
+      select: { title: true },
+      where: { 'layout.form': { equals: id } },
+    }),
     payload.count({
       collection: 'pages',
+      user,
+      req,
       overrideAccess: false,
       where: { 'layout.form': { equals: id } },
     }),
@@ -354,19 +376,20 @@ export async function deleteEditorialForm(payload: Payload, user: User, id: numb
       collection: 'form-submissions',
       // Submission access is limited to settings roles; the count only tells the
       // editor that stored data exists, it does not expose any of it.
+      req,
       overrideAccess: true,
       where: { form: { equals: id } },
     }),
   ])
 
-  if (pageReferences.totalDocs > 0) {
-    throw new Error(
+  if (pageReferences.totalDocs > 0 || draftReferences.totalDocs > 0) {
+    throw new EditorialConflict(
       'Das Formular wird noch auf Seiten verwendet. Bitte entferne dort zuerst den Formular-Block.',
     )
   }
 
   if (submissions.totalDocs > 0) {
-    throw new Error(
+    throw new EditorialConflict(
       'Zu diesem Formular liegen bereits Einsendungen vor. Lösche das Formular erst, wenn die Einsendungen nicht mehr gebraucht werden.',
     )
   }
@@ -374,6 +397,7 @@ export async function deleteEditorialForm(payload: Payload, user: User, id: numb
   return payload.delete({
     collection: 'forms',
     id,
+    req,
     overrideAccess: false,
     user,
   })
