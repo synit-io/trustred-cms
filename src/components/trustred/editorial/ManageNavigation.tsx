@@ -12,6 +12,8 @@ type ManageNavItem = {
 type Props = {
   permissions: {
     canAccessContent: boolean
+    canAccessCourses: boolean
+    canAccessDashboard: boolean
     canAccessMedia: boolean
     canAccessOperations: boolean
     canAccessSettings: boolean
@@ -31,7 +33,12 @@ export function ManageNavigation({ permissions }: Props) {
   const pathname = usePathname()
   const contentHref = permissions.canAccessContent ? '/manage/content/pages' : '/manage/content/operations'
   const items: ManageNavItem[] = [
-    { href: '/manage', label: 'Dashboard', match: '/manage' },
+    ...(permissions.canAccessDashboard
+      ? [{ href: '/manage', label: 'Dashboard', match: '/manage' }]
+      : []),
+    ...(permissions.canAccessCourses
+      ? [{ href: '/manage/courses', label: 'Kurse', match: '/manage/courses' }]
+      : []),
     ...(permissions.canAccessContent || permissions.canAccessOperations
       ? [{ href: contentHref, label: 'Inhalte', match: '/manage/content' }]
       : []),

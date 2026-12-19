@@ -1,15 +1,17 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 
 import {
   editorialCollections,
   getEditorialPermissions,
   loadCollectionDocs,
-  requireEditorialContext,
+  requireManagementContext,
 } from '@/lib/trustred/editorial'
 import { getSetupState } from '@/lib/trustred/setup'
 
 export default async function ManageDashboardPage() {
-  const { payload, user } = await requireEditorialContext()
+  const { access, payload, user } = await requireManagementContext()
+  if (!access.editorial) redirect('/manage/courses')
   const permissions = getEditorialPermissions(user)
   const visibleCollections = Object.entries(editorialCollections).filter(([slug]) =>
     ['events', 'operations'].includes(slug)
@@ -89,6 +91,11 @@ export default async function ManageDashboardPage() {
               <Link className="ff-btn-accent" href="/manage/forms">
                 Formulare öffnen
               </Link>
+              {permissions.canAccessSettings && (
+                <Link className="ff-btn-ghost" href="/manage/deliveries">
+                  Formularversand
+                </Link>
+              )}
               <Link className="ff-btn-ghost" href="/manage/forms/new">
                 Neues Formular
               </Link>
