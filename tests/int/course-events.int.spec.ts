@@ -8,6 +8,7 @@ import { getFeedItems, getPublicEventBySlug, getPublicEvents } from '@/lib/trust
 import { withEventActions } from '@/lib/trustred/courses/event-actions'
 import { coursePickerOptions } from '@/lib/trustred/courses/picker'
 import { loadCollectionDocById, saveCollectionDoc } from '@/lib/trustred/editorial'
+import { editorialWrite } from '@/lib/trustred/editorial-write'
 import config from '@/payload.config'
 
 it('links events through the editor without publishing the relationship or internal events', async () => {
@@ -102,7 +103,13 @@ it('links events through the editor without publishing the relationship or inter
   const saved = await loadCollectionDocById(payload, user, 'events', id)
   expect(saved.courseId).toBe(link.status === 'fulfilled' ? race.id : course.id)
   form.set('course', String(course.id))
-  await saveCollectionDoc(payload, user, 'events', String(id), form)
+  await editorialWrite(
+    payload,
+    user,
+    { collection: 'events', id, revision: saved.updatedAt },
+    (eventReq) => saveCollectionDoc(payload, user, 'events', String(id), form, eventReq),
+  )
+  expect((await loadCollectionDocById(payload, user, 'events', id)).courseId).toBe(course.id)
   if (link.status === 'fulfilled')
     await deleteCourse(await createLocalReq({ user }, payload), race.id, 1)
   form.set('slug', 'intern')

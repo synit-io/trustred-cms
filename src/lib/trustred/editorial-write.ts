@@ -1,3 +1,4 @@
+import { withLocalWriter } from './local-writer'
 import { randomUUID } from 'node:crypto'
 import { readdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
@@ -85,6 +86,16 @@ type Target = {
 // Hold the SQLite writer lock from the revision read through the parent write.
 // The caller supplies the revision from the server-rendered action closure.
 export async function editorialWrite<T>(
+  payload: Payload,
+  user: User,
+  target: Target,
+  work: (req: PayloadRequest) => Promise<T>,
+) {
+  const write = () => runEditorialWrite(payload, user, target, work)
+  return target.collection === 'events' ? withLocalWriter(payload, write) : write()
+}
+
+async function runEditorialWrite<T>(
   payload: Payload,
   user: User,
   target: Target,

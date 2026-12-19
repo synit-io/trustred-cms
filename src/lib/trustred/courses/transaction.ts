@@ -1,3 +1,4 @@
+import { withLocalWriter } from '../local-writer'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   APIError,
@@ -48,27 +49,9 @@ async function begin(req: PayloadRequest) {
 type Work<T> = (req: PayloadRequest) => Promise<T>
 type Permission = 'canManageCourses' | 'canReviewCourses'
 
-// A failed, overlapping libSQL writer can invalidate a subsequent commit on
-// the same client. Serialize local course writers before BEGIN. SQLite still
-// arbitrates across processes. Nested operations share their parent's lock.
-const writers = new WeakMap<PayloadRequest['payload'], Promise<void>>()
-
-async function run<T>(req: PayloadRequest, work: Work<T>, permission?: Permission): Promise<T> {
-  if (req.transactionID) return transact(req, work, permission)
-  const { payload } = req
-  const previous = writers.get(payload)
-  let release!: () => void
-  const promise = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  writers.set(payload, promise)
-  try {
-    await previous
-    return await transact(req, work, permission)
-  } finally {
-    if (writers.get(payload) === promise) writers.delete(payload)
-    release()
-  }
+function run<T>(req: PayloadRequest, work: Work<T>, permission?: Permission): Promise<T> {
+  const write = () => transact(req, work, permission)
+  return req.transactionID ? write() : withLocalWriter(req.payload, write)
 }
 
 // The caller owning the outer transaction must propagate errors to rollback.

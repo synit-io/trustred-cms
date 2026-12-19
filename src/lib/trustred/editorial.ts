@@ -1,3 +1,4 @@
+import { withLocalWriter } from './local-writer'
 import { EditorialConflict } from './editorial-write'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
@@ -1170,26 +1171,14 @@ export async function saveCollectionDoc(
   const draft =
     (collection === 'pages' || collection === 'posts') && parseStatus(formData) === 'draft'
 
-  if (id && id !== 'new') {
-    return payload.update({
-      collection,
-      data,
-      draft,
-      id: Number(id),
-      req,
-      overrideAccess: false,
-      user,
-    } as never)
+  const write = async () => {
+    const options = { collection, data, draft, req, overrideAccess: false, user }
+    return id && id !== 'new'
+      ? payload.update({ ...options, id: Number(id) } as never)
+      : payload.create(options as never)
   }
-
-  return payload.create({
-    collection,
-    data,
-    draft,
-    req,
-    overrideAccess: false,
-    user,
-  } as never)
+  // An outer editorial transaction already owns the writer slot.
+  return collection === 'events' && !req?.transactionID ? withLocalWriter(payload, write) : write()
 }
 
 export async function deleteCollectionDoc(
