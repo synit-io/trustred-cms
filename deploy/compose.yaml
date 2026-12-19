@@ -1,0 +1,52 @@
+name: trustred-cms
+services:
+  app:
+    image: ${TRUSTRED_IMAGE:?Missing release image}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: &shared
+        DATABASE_URL: file:./data/trustred-cms.db
+        PAYLOAD_SECRET: ${PAYLOAD_SECRET:?Missing application secret}
+        TRUSTRED_PUBLIC_ORIGIN: https://${SITE_HOST:?Missing domain}
+        SITE_TIMEZONE: ${SITE_TIMEZONE:?Missing time zone}
+      SETUP_TOKEN_SHA256: ${SETUP_TOKEN_SHA256:?Missing setup verifier}
+      TRUSTRED_TRUST_PROXY: 'true'
+      TRUSTRED_RUN_MIGRATIONS: 'true'
+    volumes:
+      - ./data:/app/data
+      - ./media:/app/media
+
+  course-worker:
+    image: ${TRUSTRED_IMAGE:?Missing release image}
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      <<: *shared
+      TRUSTRED_RUN_MIGRATIONS: 'false'
+    command: ['node', 'scripts/course-worker.js']
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ['CMD', 'node', 'scripts/course-health.js']
+      interval: 60s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+
+  https:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ['caddy', 'reverse-proxy', '--from', '${SITE_HOST:?Missing domain}', '--to', 'app:3000']
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./certificates:/data
+      - ./caddy-config:/config

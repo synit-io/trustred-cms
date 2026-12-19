@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Start your website · TrustRed CMS</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f2;color:#182538;font:17px/1.55 system-ui,sans-serif}
+main{width:min(100% - 32px,690px);margin:clamp(20px,6vh,64px) auto}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{font-weight:760;letter-spacing:-.03em;font-size:21px}
+header span{background:#a81f34;color:white;border-radius:12px;padding:4px 11px;font-weight:900}
+h1,h2{line-height:1.13;letter-spacing:-.04em;text-wrap:balance}
+h1{font-size:clamp(34px,6vw,48px);margin:36px 0 12px}
+h2{font-size:25px;margin:0 0 12px}
+p{margin:0 0 18px;color:#425166}
+section,form{background:white;border:1px solid #dfe1e2;border-radius:20px;margin:22px 0;padding:clamp(18px,4vw,32px);box-shadow:0 5px 16px #13233806}
+input,select,textarea,button,a{font:inherit;border-radius:9px;max-width:100%}
+input,select,textarea{width:100%;border:1px solid #8994a1;padding:11px;color:inherit;background:white}
+label{display:block;font-weight:650;margin-bottom:6px}
+small,footer{font-size:14px;color:#526174}
+small{display:block;margin:6px 0 20px}
+button,a{display:inline-block;background:#a81f34;color:white;border:0;padding:12px 19px;font-weight:680;cursor:pointer;text-decoration:none}
+button:hover,a:hover{background:#801427}
+:focus-visible{outline:3px solid #1675ae;outline-offset:3px}
+button.secondary{color:#223047;background:#e8edf2}
+button.secondary:hover{background:#dbe3eb}
+button:disabled{background:#636b74;cursor:default}
+textarea,#code{font:15px/1.45 ui-monospace,monospace}
+#code{background:#f2f5f8;font-size:17px}
+#status{color:#145442;font-weight:600;margin-top:8px}
+#problem{color:#92142c}
+#problem:empty{display:none}
+footer{justify-content:space-between}
+strong,code,a{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header><span aria-hidden="true">T</span> TrustRed CMS</header>
+<h1>Start your website</h1>
+<p>For a new server and a web address you own. This assistant works offline. You choose where to host and confirm any costs with your provider.</p>
+<noscript>Open the downloaded file in a browser with JavaScript enabled.</noscript>
+<form id="details">
+<label for="host">Website address</label>
+<input id="host" placeholder="www.example.org" maxlength="253" required autocapitalize="off" spellcheck="false" autocomplete="off" aria-describedby="hint">
+<small id="hint">Enter the name only, without https:// or a page name. Use an unused address to keep your current site online.</small>
+<label for="zone">Local time for events</label>
+<select id="zone"></select>
+<small>Choose the city that follows your organization's clock.</small>
+<p role="alert" id="problem"></p>
+<button id="prepare" disabled>Prepare my installation →</button>
+</form>
+<div id="steps" hidden>
+<section>
+<h2 tabindex="-1" id="first">1. Save your private setup code</h2>
+<p id="save">Keep this page open. Save the code in your password manager now. You will need it once to create the first administrator. Reopening this file cannot recover it.</p>
+<label id="codeLabel" for="code">Setup-Token</label>
+<input id="code" readonly type="password" autocomplete="off">
+<div class="row" style="margin-top:12px">
+<button id="copyCode">Copy code</button><button class="secondary" id="show">Show code</button>
+</div>
+<p role="status" id="codeStatus"></p>
+</section>
+<section>
+<h2>2. Create your server</h2>
+<p>Choose a new Ubuntu 24.04 LTS server with x86-64, a public IPv4 address and backups. Allow web traffic on ports 80 and 443.</p>
+<p>Paste the instructions into <strong>Cloud config</strong> or <strong>cloud-init user data</strong> before clicking Create. Do not paste the private code there.</p>
+<div class="row">
+<button id="copyScript">Copy server instructions</button>
+<button id="download" class="secondary">Download .sh</button>
+</div>
+<p role="status" id="status"></p>
+<details id="manual"><summary>View instructions or copy manually</summary>
+<textarea id="script" rows="8" readonly aria-label="Server instructions" spellcheck="false"></textarea>
+</details>
+</section>
+<section>
+<h2>3. Connect your address</h2>
+<p>Open DNS settings where you bought your domain. Add an <strong>A</strong> record for <strong id="address"></strong> pointing to the new server’s public IPv4 address. Leave unrelated website and mail records alone.</p>
+<p>Allow time for the address and secure connection to become active. If your browser warns about the certificate, stop and check the address.</p>
+<a id="open" target="_blank" rel="noopener noreferrer">Open website setup ↗</a>
+<small>Enter the saved code in Setup-Token. Choose a separate password of at least 12 characters.</small>
+</section>
+</div>
+<footer><span>Fresh installations only</span><span>CMS · @@COMMIT@@</span></footer>
+</main>
+<script>
+'use strict'
+const startup = /* STARTUP */ null
+const el = id => document.getElementById(id)
+const zone = el('zone')
+const host = el('host')
+const problem = el('problem')
+const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+if (!startup) {
+  document.querySelector('footer').lastElementChild.textContent = 'Preview'
+  el('prepare').textContent = 'Preview the next steps →'
+  el('prepare').before(Object.assign(document.createElement('p'), {
+    textContent: 'Preview only. Use Start-TrustRed.html from an approved release to install.'
+  }))
+  el('first').textContent = '1. Preview your installation'
+  el('save').textContent = 'The approved installer will give you a private code to save in your password manager. This preview creates no code or server instructions.'
+  for (const id of ['codeLabel', 'code', 'copyCode', 'show', 'copyScript', 'download', 'manual', 'open']) {
+    el(id).hidden = true
+  }
+}
+if (!crypto.subtle || !Intl.supportedValuesOf) {
+  problem.textContent = 'Download and open this file locally in a current desktop browser.'
+} else {
+  for (const name of ['UTC', ...Intl.supportedValuesOf('timeZone')]) {
+    zone.add(new Option(name.replaceAll('_', ' '), name))
+  }
+  zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (!zone.value) zone.value = 'Europe/Berlin'
+  el('prepare').disabled = false
+}
+el('details').onsubmit = async event => {
+  event.preventDefault()
+  const name = host.value.trim().toLowerCase()
+  const timezone = zone.value
+  if (name.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name)) {
+    problem.textContent = 'Enter a domain such as www.example.org, without spaces, slashes or a port.'
+    host.focus()
+    return
+  }
+  if (!/^[A-Za-z0-9_+/-]+$/.test(timezone)) return
+  el('prepare').disabled = true
+  try {
+    if (startup) {
+      const code = hex(crypto.getRandomValues(new Uint8Array(16)))
+      const hash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))))
+      el('script').value = startup.replaceAll('@@DOMAIN@@', name).replace('@@ZONE@@', timezone).replace('@@HASH@@', hash)
+      el('code').value = code
+      el('open').href = 'https://' + name + '/setup'
+    }
+    el('address').textContent = name
+    el('details').hidden = true
+    el('steps').hidden = false
+    el('first').focus()
+  } catch {
+    problem.textContent = 'Unable to prepare a secure setup code. Try a current desktop browser.'
+    el('prepare').disabled = false
+  }
+}
+el('show').onclick = () => {
+  const field = el('code')
+  field.type = field.type === 'password' ? 'text' : 'password'
+  el('show').textContent = field.type === 'password' ? 'Show code' : 'Hide code'
+}
+async function copy(field, status) {
+  try {
+    await navigator.clipboard.writeText(el(field).value)
+    el(status).textContent = 'Copied.'
+  } catch {
+    if (field === 'script') el('manual').open = true
+    else if (el(field).type === 'password') el('show').click()
+    el(field).focus()
+    el(field).select()
+    el(status).textContent = 'Use Ctrl+C or Command+C to copy the selected text.'
+  }
+}
+el('copyCode').onclick = () => copy('code', 'codeStatus')
+el('copyScript').onclick = () => copy('script', 'status')
+el('download').onclick = () => {
+  const link = document.createElement('a')
+  link.download = 'trustred-install.sh'
+  link.href = URL.createObjectURL(new Blob([el('script').value], {type:'text/plain'}))
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+}
+</script>
+</body>
+</html>
