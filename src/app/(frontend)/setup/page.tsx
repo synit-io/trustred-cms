@@ -1,3 +1,5 @@
+import { SetupProgress } from './SetupProgress'
+import { InitialAdminForm } from './InitialAdminForm'
 import { cookies, headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -29,40 +31,8 @@ function readSearchValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
-function getStepIndex(step: SetupStep) {
-  return ['admin', 'site', 'contact', 'appearance', 'mail', 'done'].indexOf(step)
-}
-
 function nextStepHref(step: SetupStep) {
   return `/setup?step=${step}`
-}
-
-function SetupProgress({ step }: { step: SetupStep }) {
-  const items: Array<{ label: string; step: SetupStep }> = [
-    { label: 'Admin', step: 'admin' },
-    { label: 'Site', step: 'site' },
-    { label: 'Kontakt', step: 'contact' },
-    { label: 'Auftritt', step: 'appearance' },
-    { label: 'Mail', step: 'mail' },
-  ]
-  const currentIndex = getStepIndex(step)
-
-  return (
-    <ol className="grid gap-2 sm:grid-cols-5">
-      {items.map((item, index) => (
-        <li
-          className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-            index <= currentIndex
-              ? 'border-brand-200 bg-brand-50 text-brand-700'
-              : 'border-border-subtle bg-white text-neutral-500'
-          }`}
-          key={item.step}
-        >
-          {index + 1}. {item.label}
-        </li>
-      ))}
-    </ol>
-  )
 }
 
 export default async function SetupPage({ searchParams }: Props) {
@@ -103,7 +73,28 @@ export default async function SetupPage({ searchParams }: Props) {
     'use server'
     const payload = await getPayloadClient()
     const requestHeaders = await headers()
-    const user = await createInitialAdmin(payload, formData, resolveClientAddress(requestHeaders))
+    let user: User
+    try {
+      user = await createInitialAdmin(payload, formData, resolveClientAddress(requestHeaders))
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : ''
+      let error = ''
+      if (message.startsWith('Zu viele Versuche mit dem Setup-Token')) error = message
+      else if (message.startsWith('Setup token') || message.startsWith('SETUP_TOKEN'))
+        error =
+          'Setup-Token fehlt oder ist ungültig. Bitte die Serverkonfiguration prüfen und erneut eingeben.'
+      else if (
+        message.startsWith('Name, E-Mail') ||
+        (failure instanceof Error && failure.name === 'ValidationError')
+      )
+        error = 'Bitte Name, E-Mail und Passwort prüfen.'
+      else throw failure
+      return {
+        error,
+        name: String(formData.get('admin.displayName') ?? ''),
+        email: String(formData.get('admin.email') ?? ''),
+      }
+    }
     const login = await payload.login({
       collection: 'users',
       data: {
@@ -248,47 +239,7 @@ export default async function SetupPage({ searchParams }: Props) {
           </section>
         ) : null}
 
-        {step === 'admin' ? (
-          <form action={createAdminAction} className="ff-card grid gap-5">
-            <div>
-              <p className="ff-kicker">Schritt 1</p>
-              <h2 className="text-3xl">Ersten Admin anlegen</h2>
-            </div>
-            <div className="ff-form-grid">
-              <label>
-                Name
-                <input className="ff-input" name="admin.displayName" required />
-              </label>
-              <label>
-                E-Mail
-                <input className="ff-input" name="admin.email" required type="email" />
-              </label>
-              <label>
-                Passwort
-                <input
-                  className="ff-input"
-                  minLength={12}
-                  name="admin.password"
-                  required
-                  type="password"
-                />
-              </label>
-              <label>
-                Setup-Token
-                <input
-                  autoComplete="off"
-                  className="ff-input"
-                  name="admin.setupToken"
-                  required
-                  type="password"
-                />
-              </label>
-            </div>
-            <button className="ff-btn-accent w-fit" type="submit">
-              Admin anlegen
-            </button>
-          </form>
-        ) : null}
+        {step === 'admin' ? <InitialAdminForm action={createAdminAction} /> : null}
 
         {step === 'site' ? (
           <form action={saveSiteAction} className="ff-card grid gap-5">

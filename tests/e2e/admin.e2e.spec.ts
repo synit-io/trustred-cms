@@ -42,3 +42,31 @@ test.describe('Admin Panel', () => {
     ).toBeVisible()
   })
 })
+
+for (const scripting of ['disabled', 'interrupted'] as const) {
+  test('posts login credentials safely with scripting ' + scripting, async ({ browser }) => {
+    const page = await browser.newPage({ javaScriptEnabled: scripting !== 'disabled' })
+    try {
+      if (scripting === 'interrupted') await page.route('**/*.js*', (route) => route.abort())
+      const origin = 'http://localhost:3000'
+      await page.goto(origin + '/manage/login')
+      const form = page.locator('form[action="/manage/auth/login"]')
+      await expect(form).toHaveAttribute('method', 'post')
+      await form.locator('[name=email]').fill(testUser.email)
+      await form.locator('[name=password]').fill(testUser.password)
+      const submitted: string[] = []
+      await page.route('**/manage/auth/login**', async (route) => {
+        const request = route.request()
+        submitted.push(
+          request.method() + (new URL(request.url()).search ? ' with unexpected query' : ''),
+        )
+        await route.continue()
+      })
+      await form.locator('[name=password]').press('Enter', { noWaitAfter: true })
+      await expect.poll(() => page.url(), { timeout: 12000 }).toBe(origin + '/manage')
+      expect(submitted).toEqual(['POST'])
+    } finally {
+      await page.close()
+    }
+  })
+}

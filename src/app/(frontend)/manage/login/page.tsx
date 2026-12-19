@@ -1,6 +1,8 @@
+import { isCourseDemo } from '@/lib/trustred/courses/demo'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { getManagementAccess } from '@/access/courses'
 import { getEditorialContext } from '@/lib/trustred/editorial'
 import { countUsers } from '@/lib/trustred/setup'
 import { LoginForm } from '@/components/trustred/editorial/LoginForm'
@@ -12,6 +14,10 @@ export default async function ManageLoginPage() {
 
   if (userCount === 0) {
     redirect('/setup?step=admin')
+  }
+
+  if (user && !hasAccess && (await getManagementAccess(payload, user)).courses) {
+    redirect('/manage/courses')
   }
 
   if (user && hasAccess) {
@@ -62,7 +68,7 @@ export default async function ManageLoginPage() {
             TrustRed CMS Inhalte bearbeiten. Zum Fortfahren bitte anmelden.
           </p>
           <div className="mt-8">
-            <LoginForm />
+            <LoginForm demo={isCourseDemo()} />
           </div>
         </div>
       </div>

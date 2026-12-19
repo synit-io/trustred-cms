@@ -19,8 +19,7 @@ export default function ManageError({ error, reset }: Props) {
         <p className="ff-kicker">Verwaltung</p>
         <h1 className="text-[clamp(1.6rem,4vw,2.4rem)]">Die Aktion ist fehlgeschlagen</h1>
         <p className="mt-4 text-neutral-700">
-          Der Vorgang wurde abgebrochen, es wurden keine Änderungen gespeichert. Bitte lade die
-          Seite neu und versuche es erneut.
+          Bitte prüfe den aktuellen Stand. Änderungen können bereits gespeichert sein.
         </p>
         {error.digest ? (
           <p className="mt-3 text-xs text-neutral-500">Fehlercode: {error.digest}</p>

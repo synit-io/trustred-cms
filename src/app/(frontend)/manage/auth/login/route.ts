@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 
 import { NextResponse } from 'next/server'
 
-import { trustredRoles, userHasRole } from '@/access/hasRole'
+import { getManagementAccess } from '@/access/courses'
 import { getPayloadClient } from '@/lib/trustred/cms'
 import { hasKnownClientAddress, resolveClientAddress } from '@/lib/trustred/client-address'
 import { logAuthEvent } from '@/lib/trustred/audit-logging'
@@ -14,7 +14,6 @@ import {
 } from '@/lib/trustred/session-cookie'
 import { consumeRateLimit, resetRateLimit } from '@/lib/trustred/rate-limit'
 import { isSameOriginRequest } from '@/lib/trustred/request-security'
-import type { User } from '@/payload-types'
 
 const pbkdf2 = promisify(pbkdf2Callback)
 
@@ -59,19 +58,17 @@ export async function POST(request: Request) {
   }
 
   if (hasKnownClientAddress(clientAddress)) {
-    const addressLimit = consumeRateLimit(
-      addressKey,
-      MAX_ATTEMPTS_PER_ADDRESS,
-      ATTEMPT_WINDOW_MS,
-    )
+    const addressLimit = consumeRateLimit(addressKey, MAX_ATTEMPTS_PER_ADDRESS, ATTEMPT_WINDOW_MS)
     if (!addressLimit.allowed) {
       return rateLimitedResponse(addressLimit.retryAfterSeconds)
     }
   }
 
+  const native =
+    request.headers.get('content-type')?.split(';')[0] === 'application/x-www-form-urlencoded'
   let credentials: unknown
   try {
-    credentials = await request.json()
+    credentials = native ? Object.fromEntries(await request.formData()) : await request.json()
   } catch {
     return NextResponse.json({ errors: [{ message: 'Invalid login request.' }] }, { status: 400 })
   }
@@ -108,7 +105,8 @@ export async function POST(request: Request) {
       )
     }
 
-    if (!userHasRole(result.user as User | null | undefined, trustredRoles.anyEditorial)) {
+    const { landing } = await getManagementAccess(payload, result.user)
+    if (!landing) {
       const response = NextResponse.json(
         {
           errors: [{ message: 'User is authenticated but cannot access the editorial dashboard.' }],
@@ -124,11 +122,13 @@ export async function POST(request: Request) {
       return response
     }
 
-    const response = NextResponse.json({
-      ok: true,
-      redirectTo: '/manage',
-      user: result.user,
-    })
+    const response = native
+      ? new NextResponse(null, { status: 303, headers: { Location: landing } })
+      : NextResponse.json({
+          ok: true,
+          redirectTo: landing,
+          user: result.user,
+        })
     response.headers.set('Cache-Control', 'no-store')
     setSessionCookie(response, result.token, secureCookie)
     resetRateLimit(addressKey)
@@ -140,20 +140,8 @@ export async function POST(request: Request) {
     const name = error instanceof Error ? error.name : 'UnknownError'
 
     if (name === 'LockedAuth') {
-      // Payload locks an account after repeated failures. Reporting it separately keeps
-      // legitimate users from chasing a password that is actually correct.
       logAuthEvent(payload, 'login_locked', { address: clientAddress, email })
-      return NextResponse.json(
-        {
-          errors: [
-            {
-              message:
-                'Dieses Konto ist nach mehreren Fehlversuchen vorübergehend gesperrt. Bitte später erneut versuchen.',
-            },
-          ],
-        },
-        { status: 429 },
-      )
+      return rateLimitedResponse(10 * 60)
     }
 
     if (name === 'AuthenticationError' || name === 'ValidationError') {
@@ -165,9 +153,13 @@ export async function POST(request: Request) {
       )
     }
 
-    payload.logger.error({ err: error, event: 'audit', action: 'login_error' }, 'Login failed')
+    payload.logger.error({ event: 'audit', action: 'login_error' }, 'Login failed')
     return NextResponse.json(
-      { errors: [{ message: 'Die Anmeldung ist derzeit nicht möglich. Bitte später erneut versuchen.' }] },
+      {
+        errors: [
+          { message: 'Die Anmeldung ist derzeit nicht möglich. Bitte später erneut versuchen.' },
+        ],
+      },
       { status: 503 },
     )
   }
