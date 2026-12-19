@@ -5,7 +5,16 @@ It is self-hostable and free for uses permitted by the
 [PolyForm Noncommercial License 1.0.0](../LICENSE). Managed operation and
 commercial licensing are available from synit.io.
 
-## Guides
+## Operator guides
+
+- [Daily course administration and participant support](COURSES.md)
+- [Content editing, media and recovery](EDITORIAL.md)
+- [Worker, mail and readiness monitoring](OPERATIONS.md)
+- [Incident troubleshooting](TROUBLESHOOTING.md)
+- [Offline Courses migration and installation acceptance](COURSES_MIGRATION.md)
+- [Operator acceptance checklist for each self-hosted site](OPERATOR_ACCEPTANCE.md)
+
+## Developer guides
 
 - [Architecture](ARCHITECTURE.md)
 - [Development](DEVELOPMENT.md)
@@ -16,6 +25,10 @@ commercial licensing are available from synit.io.
 - [Frontend design specification](DESIGN_GUIDE.md)
 
 ## Distribution
+
+Follow the [candidate and production procedure](DEPLOYMENT.md#courses-release-verification)
+to match the import format, CMS commit and promoted digest. Production registration
+currently supports free courses. Live PayPal orders and captures are blocked.
 
 The official container image will be published as
 [`synitio/trustred-cms`](https://hub.docker.com/r/synitio/trustred-cms) on Docker

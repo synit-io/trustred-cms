@@ -6,6 +6,36 @@ changes, not deployed instances.
 
 ## Unreleased
 
+- Start the shared Compose worker by default for form mail and Courses.
+  Stop external duplicate schedules before upgrading.
+- Rehearse offline import from a synthetic format 1 snapshot before publishing
+  a candidate. The archived application supplies no required release artifact.
+  Preserve raw KV backups until a verified snapshot is available.
+
+- Separate rolling candidate publication from production promotion. Publish
+  `sha-<commit>` first, verify the migration and promote that digest to `latest`
+  with explicit approval. Retain the generated candidate and release records.
+- Limit production intake to free courses. Live PayPal orders and captures
+  are blocked pending verification. Review existing payments by lookup.
+- Require migration `20261219_160000_stabilization` and the same image digest for web and worker.
+  Check the privacy notice and worker readiness before reopening registrations.
+- Add native POST login, interrupted payment investigation, separate revenue
+  environments, versioned CSV exports and durable public form delivery.
+- Protect editorial revisions, pending uploads and media references. Paginate
+  archives and make public course indexing opt-in. See [operations](docs/OPERATIONS.md).
+
+- Switch the Node 26.15.1 container to Debian Bookworm slim after intermittent
+  migration crashes on Alpine. Include offline transfer and worker health commands.
+- Integrate the optional self-hosted Courses catalogue, signup, email confirmation,
+  waitlist, staff review, reports and PayPal recovery. Add course blocks and event
+  actions. Deploy the matching migrations and worker before opening registration.
+- **Breaking change for standalone Courses.** Replace legacy login, URLs and
+  callbacks at cutover. Reconcile outstanding orders before shutdown. Transfer
+  approved frozen exports with the offline importer and verify before activation.
+  Existing CMS installations start with Courses disabled.
+- Add a local Courses demo with simulated payments, suppressed delivery and
+  guarded resets. Production images reject demo mode.
+
 - Update the coordinated Payload stack to 3.90.2 and compatible application and
   test dependencies. Add the required password-reset throttling migration,
   preserve peer constraints for GraphQL, ESLint, and TypeScript, and align the

@@ -74,6 +74,111 @@ Payload authentication and role-based access control protect editorial
 operations. Local API calls made for a user must set `overrideAccess: false` so
 Payload enforces that user's permissions.
 
+## Course management
+
+[Courses](COURSES_MIGRATION.md#phase-1--build-the-foundation) defaults to disabled.
+When enabled, course-only staff sign in at `/manage/login` and land at
+`/manage/courses`. Viewer, approver and administrator grants are separate from
+editorial permissions. New staff activate via a CMS password reset link.
+Existing accounts retain their other roles and credentials on grant or revocation.
+
+Private course collections use server commands. Administrative commands recheck
+grants and module state inside the write transaction. Keep related changes,
+activity and queued messages in that transaction and send mail after commit.
+
+Course staff can filter the catalogue by status and local start date. Course
+administrators can create, edit, archive and delete eligible courses. Closing
+keeps all registrations and payment facts. Setting `DEMO_MODE=true` blocks
+course deletion independently of demo content seeding. Critical edits and
+closure record notification snapshots for later delivery.
+
+[Free registration](COURSES_MIGRATION.md#phase-3--register-and-review-participants)
+stores the reservation, submission, confirmation digest, history and queued
+message in one transaction. A reservation prevents duplicate submissions.
+Only approved participants count against capacity. Confirmation links use a
+URL fragment. The private mail queue stores the actionable link until it is
+suppressed or delivered. The [worker](DEPLOYMENT.md#courses-worker) claims one
+message per atomic SQLite update, verifies ownership and eligibility, then
+calls SMTP outside the transaction. Delivery history and acknowledgement
+commit together under the same lease. Unique event keys survive cleanup.
+
+Approvers and administrators can open the course and select **Anmeldungen
+prüfen**. The server and review form share the transition rules. Moving off
+the waiting list requires an explicit decision. Private notes stay in the
+registration and restricted history. Manual decisions on unconfirmed entries
+are marked separately in the history.
+
+### Public course pages and events
+
+The [catalogue](API.md#public-course-pages), course block and event actions
+use the same [public query](../src/lib/trustred/courses/public.ts). It reads
+only active courses and counts approved places for the selected IDs. The
+enabled catalogue shows future dates. Active past details remain readable.
+An open intake window, capacity or waiting list and a usable payment method
+for paid courses are checked again at submission.
+
+Manual blocks store ordered IDs. Events store one validated course ID with
+a SQLite foreign key. Raw IDs are restricted to the editor and server reads.
+Public views never populate private course documents. Linking an event adds
+an action to its existing views without creating a second calendar entry.
+Unlink events before deleting the course.
+
+### Offline transfer and recovery
+
+The [importer](../scripts/courses/import.ts) runs outside the web and worker
+processes. It verifies a pinned export manifest, validates account decisions
+and builds a deterministic plan. A private in-memory SQLite database exercises
+the installed constraints. Only apply opens the existing target for writing.
+A single immediate transaction inserts the planned rows and the
+`trustred_course_imports` journal. SQLite maintains indexes on insertion.
+The catalogue queries current records directly.
+
+Verification reconstructs expected rows from the same frozen files, compares
+all stored columns and checks references and duplicate captures. The journal
+binds a source to one manifest, staff mapping, plan digest and baseline of
+existing CMS data. Verification is meaningful before opening the site to writes.
+A changed snapshot requires a separate clean target. See the [transfer and
+recovery rules](DEPLOYMENT.md#offline-course-transfer).
+
+### Course management and reports
+
+`/manage/courses` is the landing page for course-only staff. The overview
+counts registrations in SQLite. The course list aggregates seats and revenue
+for the current page. Viewers can search registrations, open the waiting list
+and read a participant timeline. The timeline merges activity and delivery
+outcomes before paging, with source and ID breaking timestamp ties.
+
+Approvers and course administrators can review registrations, resend eligible
+messages, inspect delivery outcomes and [download CSV](API.md#course-registration-export).
+The same filter function serves lists and downloads. Payment review is
+restricted to reviewers and administrators. Access management stays restricted
+to administrators.
+
+### Course payments
+
+Free intake and checkout use the same unique participant reservation. Course
+writers within one Payload instance queue before opening a SQLite transaction.
+This prevents overlapping writes on one libSQL client from losing updates.
+SQLite coordinates separate processes. The checkout verifies the committed
+claim before provider I/O and the stored order before redirecting the browser.
+
+The [checkout adapter](../src/lib/trustred/courses/paypal.ts) uses
+[PayPal Orders v2](https://developer.paypal.com/docs/api/orders/v2/) and
+[OAuth](https://developer.paypal.com/api/rest/authentication/). Only the
+server reads environment-specific configuration. The payment stores its
+environment, pending ID, expected price and stable request IDs. The server
+checks provider order, custom reference, capture, status, currency and cents.
+A browser return starts verification. It cannot mark a registration paid.
+
+The callback and worker claim work by revision and owner before leaving the
+transaction. Recovery looks up existing orders before any capture retry.
+Completed evidence persists before the registration transaction. The latter
+links the reserved participant, confirmation, history and outbox atomically.
+A retry can complete that transaction after course closure or price changes.
+Ambiguous identities or conflicting captures require review. Stale responses
+cannot overwrite newer success. Conflicting late captures appear separately
+on the review page, including for previously finalized orders.
+
 ## Page rendering
 
 The public frontend renders Payload-managed pages and structured collection
@@ -120,6 +225,12 @@ honeypot state, and per-client rate limits before writing or sending email. SMTP
 configuration is managed through `/manage/settings`, including host, port,
 credentials, sender identity, TLS options, and test delivery. SMTP is disabled by
 default.
+
+Public form submissions and their per-recipient delivery records share one
+transaction. Delivery starts after commit. The worker retries eligible messages
+even with Courses disabled. An uncertain SMTP acknowledgement requires review
+before resending. Settings staff can inspect `/manage/deliveries`. See
+[operations](OPERATIONS.md) for recovery and [API](API.md) for reporting.
 
 ## Database initialization and migrations
 

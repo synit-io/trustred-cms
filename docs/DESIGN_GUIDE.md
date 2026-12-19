@@ -1216,6 +1216,14 @@ Products may not override:
 
 ### 19.4 Public course or offering card
 
+Use `CourseCards` and `CourseFacts` for the catalogue and page blocks. Keep the
+date, location, price, deadline and current action visible at phone widths.
+Explain a closed window, pause or waiting list in text. Keep payment receipt,
+email confirmation, review and a guaranteed place distinct. Move focus to
+submission errors and provide a keyboard-accessible path to reissue an expired
+link. Show the privacy policy alongside consent when published. Keep the demo
+banner visible and label simulated payments before submission.
+
 ```html
 <article class="rounded-xl border border-border-subtle bg-white p-5"
  <div class="flex items-start justify-between gap-3"

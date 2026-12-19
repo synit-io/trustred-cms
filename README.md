@@ -101,6 +101,20 @@ warning presets.
 Create reusable forms for contact, membership inquiries, recruiting, event
 registration, requests, and feedback.
 
+### Self-hosted Courses
+
+Publish courses at `/kurse`, connect them to events and add selected courses to
+pages. Staff use `/manage/courses` for approvals, waiting lists, reports and
+payment review. Visitors register without a staff account. Free courses are
+supported for production. PayPal checkout is limited to isolated sandbox
+tests. Live orders and captures are blocked, including in the worker.
+
+Courses starts disabled. Compose starts the shared worker by default for form mail and retries. Use the [deployment guide](docs/DEPLOYMENT.md#courses-worker)
+to configure one worker, email delivery and the public origin. The standalone
+service ends at cutover. Its logins, participant links and payment callbacks
+expire. Follow the [offline transfer procedure](docs/DEPLOYMENT.md#offline-course-transfer)
+before switching an existing installation. CMS operation requires no Deno runtime.
+
 ### Media library
 
 Manage uploads, metadata, previews, filters, usage inspection, and protection
@@ -260,3 +274,30 @@ responsibility.
 TrustRed aims to make publishing information about operations, people, equipment,
 events, safety, and community work straightforward while allowing organizations
 to retain control over their infrastructure and data.
+
+## Rolling releases
+
+TrustRed CMS uses rolling releases. A `sha-<commit>` tag identifies a
+candidate. Only a separate production approval moves `latest` to the verified
+digest without rebuilding. Use the promoted `release.json` record to match
+the CMS commit, accepted snapshot format, schema and digest. Pin that digest for
+both web and worker. Keep the previous digest with its database and media
+backup for rollback.
+
+## Courses release compatibility
+
+Standalone Courses is archived. The CMS imports independently verified
+format 1 snapshots. It does not read raw Deno KV or include an exporter.
+If only the KV backup is available, preserve it and defer data transfer.
+New installations and CMS upgrades without legacy data can proceed separately.
+
+| Component | Candidate requirement |
+| --- | --- |
+| Transfer | Version 1 manifest, source ID, frozen or backup consistency and verified family checksums |
+| CMS | Importer and verifier from the same CMS commit, with migration `20261219_160000_stabilization` applied |
+| Deployment | Web and worker pinned to the same verified release image digest |
+
+Retain the previous image digest, database and matching media backup as a
+single restore point. Rehearse restoring them before importing any records.
+See [release verification and rollback](docs/DEPLOYMENT.md#courses-release-verification)
+and [operator procedures](docs/API.md#investigating-interrupted-paypal-checkout).

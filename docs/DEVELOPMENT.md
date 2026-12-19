@@ -12,7 +12,7 @@ rules for contributors.
 Use the project Node installation before running Node-based commands:
 
 ```bash
-export PATH="$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"
+export PATH="$HOME/.nvm/versions/node/v26.15.1/bin:$PATH"
 ```
 
 ## Install dependencies
@@ -32,7 +32,7 @@ peer requirements.
   requirements in the bundled Next.js lint preset.
 - npm manages the lockfile and installs dependencies in CI and Docker.
 - The minimum Node.js patches are `22.23.5`, `24.22.3`, and `26.13.1` on those
-  release lines. Both `.nvmrc` and Docker use `26.13.1`. Use runtime APIs
+  release lines. `.nvmrc` and Docker use `26.15.1`. Use runtime APIs
   available on all supported lines even though the type definitions use Node 26.
 
 Payload 3.90 adds an authentication field for password-reset throttling. Run the
@@ -261,3 +261,153 @@ Production operation belongs in the [self-hosting guide](DEPLOYMENT.md).
 - [Self-hosting](DEPLOYMENT.md)
 - [Frontend design guide](DESIGN_GUIDE.md)
 - [Project README](../README.md)
+
+### Isolated Courses demo
+
+Use a fresh disposable working copy with no real provider or SMTP configuration.
+Export the normal local CMS settings and the values below in the same shell.
+Keep the database separate from any CMS that serves actual visitors. The
+daily schedule supports a single UTC hour and minute.
+
+```bash
+export DEMO_MODE=true NODE_ENV=development
+export TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000
+export DATABASE_URL="file:$(mktemp -d)/trustred-course-demo.sqlite"
+export DEMO_MODE_RESET_CRON='0 3 * * *'
+npm run migrate
+npm run courses:demo -- seed
+npm run dev
+```
+
+Seed before first setup. Use `demo@example.test` for the synthetic administrator
+and only `@example.test` addresses for participants and other demo accounts.
+The login shortcut fills the address only. The worker runs scheduled resets
+when enabled. Use `npm run courses:demo -- add` for more examples.
+`npm run courses:demo -- reset` replaces course records in the marked demo.
+It preserves users, site pages and media, and refuses production, wrong
+filenames, imported rows, real payments or linked events. Use an ordinary
+non-demo database for all migration tests.
+
+### Transfer tests
+
+`npm run test:int -- tests/int/course-import.int.spec.ts tests/unit/course-mapping.spec.ts`
+builds a disposable export, checks the CLI and restores a pre-import backup.
+`npm run test:int -- tests/int/course-load.int.spec.ts --silent=false` reports a
+small concurrent sample. Set `TRUSTRED_COURSE_LOAD_PAIRS` to an integer from
+1 through 100 to change the number of free and simulated paid submission pairs.
+The default is eight pairs. The sample also races two last-seat decisions and
+runs the worker. Latency includes the expected conflict. Recovery time measures
+a second worker cycle in the same process. Run
+`npm run test:int -- tests/int/course-recovery.int.spec.ts` to exercise a
+disposable database and media restore with retained changes from one writer.
+
+Use the [deployment procedure](DEPLOYMENT.md#offline-course-transfer)
+for an authorized installation.
+
+### Testing the Courses worker
+
+Use a migrated, isolated database and a local SMTP test server. In paused
+mode run `npm run courses:worker -- --once` twice to check that completed
+messages stay delivered across restarts. Omit `--once` to run continuously.
+See [worker operation](DEPLOYMENT.md#courses-worker) for safety and schedules.
+Run `npm run test:int -- tests/int/course` for the course integration tests.
+
+To reproduce the two-process delivery check, build the local image and run
+the following from the repository root. Keep the network disabled and do
+not mount any data. The test starts its own loopback SMTP server, verifies one form retry
+with Courses disabled, then checks an expired Courses claim, competing
+runs and delivery history after restart.
+
+```sh
+docker compose build trustred
+docker run --rm -i --network none --no-healthcheck \
+  -e DATABASE_URL=file:./data/worker-smoke.db \
+  -e PAYLOAD_SECRET=synthetic-fixture-only-for-isolated-worker \
+  -e TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000 -e SETUP_TOKEN=isolated-test-only \
+  "${COMPOSE_PROJECT_NAME:-trustred-cms}-trustred" \
+  node --input-type=module-typescript < tests/docker/course-worker.ts
+```
+
+## Browser regression checks
+
+Use the pinned Node version and a disposable checkout with synthetic data,
+no live integrations and port 3000 available. Install the Playwright browsers
+for Chromium, Firefox and WebKit. Each invocation seeds an isolated SQLite
+database. Run projects separately. A combined invocation reuses the database
+across profiles, even with one worker. The registration scenario enables
+local SMTP and leaves queued mail, which changes later SMTP and course settings tests.
+
+```sh
+export TRUSTRED_BROWSER_MATRIX=true
+for project in chromium firefox webkit mobile-chrome mobile-webkit
+do
+  npm run test:e2e -- --project="$project" --workers=1 --reporter=list --timeout=60000 || exit 1
+done
+```
+
+The mobile profiles emulate Pixel 7 and iPhone 13. Record physical devices,
+assistive technology and real provider journeys separately. For failure drills
+see [operations](OPERATIONS.md) and [deployment](DEPLOYMENT.md).
+
+## Offline upgrade and restore
+
+Run [the Docker rehearsal](../tests/docker/course-upgrade.ts) from the CMS
+root on a disposable machine. Set `PREVIOUS_IMAGE` to an image built from
+`7936e24` and `CANDIDATE_IMAGE` to the exact image under test. Both images
+must already be available locally. The fixture checks the December 5 baseline
+and the December 19 stabilization migration. Update those assertions for later
+releases. The images run as UID 1001. Give that user write access to the
+disposable directories on Linux. Never substitute live storage.
+
+```sh
+set -eu
+: "${PREVIOUS_IMAGE:?Select the baseline image}"
+: "${CANDIDATE_IMAGE:?Select the tested image}"
+root=$(mktemp -d)
+mkdir -p "$root/baseline/data" "$root/baseline/media"
+rehearse_cms_image() {
+  docker run --pull=never --rm -i --network none --no-healthcheck \
+    --mount "type=bind,src=$root/$1/data,dst=/app/data" \
+    --mount "type=bind,src=$root/$1/media,dst=/app/media" \
+    -e REHEARSAL="$1" -e DATABASE_URL=file:./data/upgrade-fixture.db \
+    -e PAYLOAD_SECRET=synthetic-local-offline-upgrade-fixture \
+    -e SETUP_TOKEN=isolated-test-only -e TRUSTRED_RUN_MIGRATIONS=false \
+    -e TRUSTRED_PUBLIC_ORIGIN=http://127.0.0.1:3000 \
+    "$2" node --input-type=module-typescript < tests/docker/course-upgrade.ts
+}
+rehearse_cms_image baseline "$PREVIOUS_IMAGE"
+tar -czf "$root/stopped.tgz" -C "$root/baseline" data media
+for phase in upgrade restore
+do
+  mkdir "$root/$phase"
+  tar -xzf "$root/stopped.tgz" -C "$root/$phase"
+done
+rehearse_cms_image upgrade "$CANDIDATE_IMAGE"
+rehearse_cms_image restore "$PREVIOUS_IMAGE"
+```
+
+Record image identifiers, timing, verification output and exceptions. Stop if a
+check fails. Keep outbound processing disabled. The fixture tests a stored role,
+anonymous access denial, public records, a media file and both health routes.
+Verify authenticated workflows separately. Remove the disposable directory
+after checking the evidence. See [rollback](DEPLOYMENT.md#rollback).
+
+## Rolling candidate transfer
+
+Use the CMS checkout at the tested commit, the Node.js runtime from
+`.nvmrc`, Bash and Docker. Match the candidate digest to `candidate.json`.
+
+```bash
+export CANDIDATE_IMAGE="synitio/trustred-cms@${DIGEST:?Use the full candidate sha256 digest}"
+docker pull "$CANDIDATE_IMAGE"
+bash tests/docker/course-transfer.sh
+```
+
+The [transfer check](../tests/docker/course-transfer.sh) writes a deterministic
+format 1 snapshot from [synthetic records](../tests/fixtures/course-export.ts). The
+[container probe](../tests/docker/course-transfer.ts) runs without networking
+or host volumes. Expect 14 source records, 15 mapped rows, two registrations,
+one payment and zero inserts on repeat. Retain the reported checksum and
+counts with the [release evidence](DEPLOYMENT.md#courses-release-verification).
+Repeat the stopped backup and restore rehearsal separately. The source fixture
+cannot establish independent operator acceptance.
