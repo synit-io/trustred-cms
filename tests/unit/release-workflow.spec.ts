@@ -1,8 +1,17 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, copyFileSync, mkdirSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  copyFileSync,
+  mkdirSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { it, expect } from 'vitest'
 
 const workflow = readFileSync('.github/workflows/ci-main.yml', 'utf8')
@@ -83,6 +92,10 @@ it('separates candidate publication from a protected production dispatch', () =>
     promote.indexOf('docker/login-action'),
   )
   expect(promote).toContain('rolling-release.sh promote')
+  expect(promote.indexOf('actions/upload-artifact')).toBeGreaterThan(
+    promote.indexOf('rolling-release.sh promote'),
+  )
+  expect(promote).toContain('Start-TrustRed.html')
 })
 
 const script = readFileSync('.github/rolling-release.sh', 'utf8')
@@ -100,8 +113,12 @@ it.each([
   'no-evidence',
   'retagged',
   'alias-mismatch',
+  'broken-installer',
 ])('publishes a candidate and verifies promotion with %s', (mode) => {
   const cwd = mkdtempSync(join(tmpdir(), 'rolling-'))
+  cpSync('deploy', join(cwd, 'deploy'), { recursive: true })
+  if (mode === 'broken-installer')
+    writeFileSync(join(cwd, 'deploy/installer.html'), '<html></html>')
   mkdirSync(join(cwd, 'scripts'))
   copyFileSync('scripts/course-schema.ts', join(cwd, 'scripts/course-schema.ts'))
   const run = (stage: string) =>
@@ -149,7 +166,7 @@ it.each([
         encoding: 'utf8',
         env: {
           NODE_ENV: 'test',
-          PATH: '/usr/bin:/bin',
+          PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
           MODE: mode,
           STAGE: stage,
           GITHUB_EVENT_NAME: 'workflow_dispatch',
@@ -176,7 +193,10 @@ it.each([
       return expect(verify.status).not.toBe(0)
     expect(verify.status, verify.stderr).toBe(0)
     const promotion = run('promote')
-    if (['stale', 'retagged'].includes(mode)) {
+    if (['stale', 'retagged', 'broken-installer'].includes(mode)) {
+      if (mode === 'broken-installer')
+        expect(promotion.stderr).toContain('Missing installer template markers')
+      expect(existsSync(join(cwd, 'release.json'))).toBe(false)
       expect(promotion.stderr).not.toContain('imagetools create')
       expect(promotion.status).not.toBe(0)
       return
@@ -187,6 +207,9 @@ it.each([
     )
     if (mode === 'alias-mismatch') return expect(promotion.status).not.toBe(0)
     expect(promotion.status, promotion.stderr).toBe(0)
+    expect(readFileSync(join(cwd, 'Start-TrustRed.html'), 'utf8')).toContain(
+      'synitio/trustred-cms@' + digest,
+    )
     expect(JSON.parse(readFileSync(join(cwd, 'release.json'), 'utf8'))).toMatchObject({
       digest,
       commit,

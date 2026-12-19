@@ -52,13 +52,17 @@ if [[ "$1" == verify ]]; then
 elif [[ "$1" == promote ]]; then
   jq -e --arg digest "$DIGEST" --arg commit "$GITHUB_SHA" --arg run "$CANDIDATE_RUN" \
     '.digest == $digest and .commit == $commit and .candidateRun == $run' verified.json >/dev/null
+  # Finish installer packaging before mutating the production alias.
+  jq --arg evidence "$ACCEPTANCE" --arg promotion "$GITHUB_RUN_ID" \
+    '. + {acceptance:$evidence, promotionRun:$promotion, alias:"latest"}' verified.json > pending.json
+  node deploy/package.ts pending.json
+  test -s Start-TrustRed.html
+  check_main
   check_digest "$tag"
   # Copy the existing manifest by digest. Never rebuild or wrap a single-platform image.
   docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$image@$DIGEST"
   check_digest "$image:latest"
-  jq --arg evidence "$ACCEPTANCE" --arg promotion "$GITHUB_RUN_ID" \
-    '. + {acceptance:$evidence, promotionRun:$promotion,
-      promotedAt:(now|todateiso8601), alias:"latest"}' verified.json > release.json
+  jq '. + {promotedAt:(now|todateiso8601)}' pending.json > release.json
   echo "Verified $image:latest → $image@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
 else
   exit 1

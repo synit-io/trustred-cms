@@ -23,13 +23,17 @@ export function buildInstaller(record: Record<string, unknown>, commit: string) 
     .replace('@@IMAGE@@', () => record.image + '@' + record.digest)
     .replace('@@COMPOSE@@', () => asset('compose.yaml').trimEnd())
   if (Buffer.byteLength(script) > 31 * 1024) throw new Error('Startup instructions too large')
-  return asset('installer.html')
+  const template = asset('installer.html')
+  if (!template.includes('/* STARTUP */ null') || !template.includes('@@COMMIT@@')) {
+    throw new Error('Missing installer template markers')
+  }
+  return template
     .replace('/* STARTUP */ null', () => JSON.stringify(script).replaceAll('<', '\\u003c'))
     .replace('@@COMMIT@@', commit.slice(0, 12))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const record = JSON.parse(readFileSync('release.json', 'utf8'))
+  const record = JSON.parse(readFileSync(process.argv[2] ?? 'release.json', 'utf8'))
   writeFileSync('Start-TrustRed.html', buildInstaller(record, process.env.GITHUB_SHA ?? ''), {
     flag: 'wx',
   })

@@ -36,6 +36,10 @@ jobs:
       ACCEPTANCE: ${{ inputs.acceptance }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Verify candidate provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,11 +49,13 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Promote the verified digest without rebuilding
+      - name: Package the installer and promote the verified digest without rebuilding
         run: bash .github/rolling-release.sh promote
       - name: Retain release record
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}
-          path: release.json
+          path: |
+            release.json
+            Start-TrustRed.html
           if-no-files-found: error
