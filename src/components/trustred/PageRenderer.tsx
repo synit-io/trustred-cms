@@ -1,3 +1,8 @@
+import { ArchivePager } from './ArchivePager'
+import { postArchive, equipmentArchive, operationArchive } from '@/lib/trustred/archive'
+import { parseCourseSelection } from '@/lib/trustred/course-selection'
+import { CourseCards } from '@/components/trustred/CourseCards'
+import { listPublicCourses } from '@/lib/trustred/courses/public'
 import type { PageCoursesBlock } from '@/payload-types'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -6,7 +11,11 @@ import type { Operation } from '@/payload-types'
 
 import { EquipmentDetailSection } from '@/components/trustred/EquipmentDetailSection'
 import { EquipmentOverviewSection } from '@/components/trustred/EquipmentOverviewSection'
-import { EventsAgendaSection } from '@/components/trustred/EventsAgendaSection'
+import type { PublicEvent } from '@/lib/trustred/courses/event-actions'
+import {
+  EventRegistrationAction,
+  EventsAgendaSection,
+} from '@/components/trustred/EventsAgendaSection'
 import { FAQAccordion } from '@/components/trustred/FAQAccordion'
 import { FooterCtaBand } from '@/components/trustred/FooterCtaBand'
 import { MediaPlaceholder } from '@/components/trustred/MediaPlaceholder'
@@ -16,6 +25,7 @@ import { PageFormBlock } from '@/components/trustred/PageFormBlock'
 import { TeamDirectorySection } from '@/components/trustred/TeamDirectorySection'
 import { YouTubeConsentEmbed } from '@/components/trustred/YouTubeConsentEmbed'
 import {
+  getPayloadClient,
   getFeedItems,
   getPublicCrew,
   getPublicArchivedEvents,
@@ -55,6 +65,7 @@ import {
 import { getSiteTimeZone } from '@/lib/trustred/time'
 
 type Props = {
+  archiveQuery?: import('@/lib/trustred/archive').ArchiveQuery
   archivePage?: number
   faqOpenId?: string | null
   page: {
@@ -207,6 +218,8 @@ type YouTubeBlockData = {
 }
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', {
+  hour: '2-digit',
+  minute: '2-digit',
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
@@ -227,9 +240,11 @@ function WarningFeedNotice({
   return (
     <div className="ff-callout ff-callout--warning">
       <p>
-        {snapshot?.warningFeedState === 'partial'
-          ? `${label}-Warnmeldungen sind verfügbar, einzelne Details fehlen jedoch.`
-          : `${label}-Warnquelle derzeit nicht verfügbar.`}
+        {snapshot?.warningFeedState === 'stale'
+          ? label + '-Warnungsdaten sind veraltet.'
+          : snapshot?.warningFeedState === 'partial'
+            ? `${label}-Warnmeldungen sind verfügbar, einzelne Details fehlen jedoch.`
+            : `${label}-Warnquelle derzeit nicht verfügbar.`}
       </p>
       <a
         className="ff-btn-tertiary min-h-9"
@@ -245,7 +260,10 @@ function WarningFeedNotice({
 
 function renderFeedCard(source: string, item: Record<string, unknown>, index: number) {
   if (source === 'posts') {
-    const image = getMediaImage((item.featuredImage as Media | number | null | undefined) ?? null, 'card')
+    const image = getMediaImage(
+      (item.featuredImage as Media | number | null | undefined) ?? null,
+      'card',
+    )
     const slug = typeof item.slug === 'string' ? item.slug : ''
     return (
       <article className="ff-card grid gap-4" key={index}>
@@ -290,7 +308,10 @@ function renderFeedCard(source: string, item: Record<string, unknown>, index: nu
 
   if (source === 'events') {
     const slug = typeof item.slug === 'string' ? item.slug : ''
-    const image = getMediaImage((item.featuredImage as Media | number | null | undefined) ?? null, 'card')
+    const image = getMediaImage(
+      (item.featuredImage as Media | number | null | undefined) ?? null,
+      'card',
+    )
     return (
       <article className="ff-card grid gap-4" key={index}>
         {image?.src ? (
@@ -310,9 +331,9 @@ function renderFeedCard(source: string, item: Record<string, unknown>, index: nu
           <p className={`${getEventTypeBadgeClass(String(item.eventType ?? ''))} w-fit`}>
             {eventTypeLabels[String(item.eventType ?? '')] ?? String(item.eventType ?? 'Termin')}
           </p>
-          {item.registrationEnabled ? (
-            <span className={getStatusBadgeClass('published')}>Anmeldung aktiv</span>
-          ) : null}
+          <EventRegistrationAction
+            event={item as Pick<PublicEvent, 'registrationEnabled' | 'courseAction'>}
+          />
         </div>
         <h3 className="mt-3 text-xl">{String(item.title ?? '')}</h3>
         <p className="mt-3 text-sm text-neutral-700">
@@ -335,7 +356,10 @@ function renderFeedCard(source: string, item: Record<string, unknown>, index: nu
 
   if (source === 'crew') {
     const skills = Array.isArray(item.skills) ? item.skills : []
-    const portrait = getMediaImage((item.portrait as Media | number | null | undefined) ?? null, 'square')
+    const portrait = getMediaImage(
+      (item.portrait as Media | number | null | undefined) ?? null,
+      'square',
+    )
     const crewId = typeof item.id === 'number' || typeof item.id === 'string' ? item.id : null
     return (
       <article className="ff-card grid gap-4" key={index}>
@@ -375,7 +399,10 @@ function renderFeedCard(source: string, item: Record<string, unknown>, index: nu
 
   if (source === 'equipment') {
     const facts = Array.isArray(item.facts) ? item.facts : []
-    const image = getMediaImage((item.heroImage as Media | number | null | undefined) ?? null, 'card')
+    const image = getMediaImage(
+      (item.heroImage as Media | number | null | undefined) ?? null,
+      'card',
+    )
     const slug = typeof item.slug === 'string' ? item.slug : ''
     return (
       <article className="ff-card grid gap-4" key={index}>
@@ -461,6 +488,7 @@ function getFeedOverviewPath(source: FeedSource) {
 }
 
 export async function PageRenderer({
+  archiveQuery = {},
   archivePage = 1,
   currentTimestamp,
   faqOpenId,
@@ -482,7 +510,9 @@ export async function PageRenderer({
             <div className="site-container grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
               <div>
                 {heroBlock.eyebrow ? <p className="ff-kicker">{heroBlock.eyebrow}</p> : null}
-                <h1 className="max-w-4xl text-[clamp(2.25rem,4.5vw,3.75rem)]">{heroBlock.headline}</h1>
+                <h1 className="max-w-4xl text-[clamp(2.25rem,4.5vw,3.75rem)]">
+                  {heroBlock.headline}
+                </h1>
                 <p className="mt-6 max-w-2xl text-lg leading-8 text-neutral-700">
                   {heroBlock.copy}
                 </p>
@@ -491,10 +521,7 @@ export async function PageRenderer({
                     {heroBlock.primaryActionLabel}
                   </Link>
                   {heroBlock.secondaryActionHref && heroBlock.secondaryActionLabel ? (
-                    <Link
-                      className="ff-btn-ghost"
-                      href={safeHref(heroBlock.secondaryActionHref)}
-                    >
+                    <Link className="ff-btn-ghost" href={safeHref(heroBlock.secondaryActionHref)}>
                       {heroBlock.secondaryActionLabel}
                     </Link>
                   ) : null}
@@ -536,7 +563,9 @@ export async function PageRenderer({
             <div className="site-container grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {statsBlock.items?.map((item, itemIndex) => (
                 <article className="ff-card" key={itemIndex}>
-                  <p className="font-headline text-4xl font-semibold text-neutral-900">{item.value}</p>
+                  <p className="font-headline text-4xl font-semibold text-neutral-900">
+                    {item.value}
+                  </p>
                   <p className="mt-2 ff-label">{item.label}</p>
                 </article>
               ))}
@@ -584,6 +613,37 @@ export async function PageRenderer({
         )
       }
 
+      if (block.blockType === 'courses') {
+        const courses = block as PageCoursesBlock
+        const { limit, selection } = courses
+        if (!Number.isInteger(limit) || limit < 1 || limit > 12) return null
+        const ids = selection === 'upcoming' ? undefined : parseCourseSelection(courses.courseIds)
+        if (ids && (!ids.length || selection !== 'manual')) return null
+        const result = await listPublicCourses(await getPayloadClient(), { ids, limit })
+        if (!result?.docs.length) return null
+        return (
+          <section className="ff-section" key={index}>
+            <div className="site-container">
+              <div className="ff-section-head">
+                <h2 className="text-4xl">{courses.headline}</h2>
+                {courses.intro ? (
+                  <p className="mt-4 text-lg leading-8 text-neutral-700">{courses.intro}</p>
+                ) : null}
+              </div>
+              <CourseCards
+                courses={result.docs}
+                showAvailability={courses.showAvailability !== false}
+              />
+              {courses.showCatalogueLink !== false ? (
+                <Link className="ff-btn-ghost mt-6" href="/kurse">
+                  Alle Kurse
+                </Link>
+              ) : null}
+            </div>
+          </section>
+        )
+      }
+
       if (block.blockType === 'feed') {
         const feedBlock = block as unknown as FeedBlockData
         const routeIsTeamDirectory = feedBlock.source === 'crew' && pathname === '/team'
@@ -592,14 +652,26 @@ export async function PageRenderer({
           feedBlock.source === 'events' && pathname === '/termine/archiv'
         const usesSpecialRoutePresentation =
           routeIsTeamDirectory || routeIsUpcomingEvents || routeIsArchivedEvents
-        const items = usesSpecialRoutePresentation
-          ? []
-          : await getFeedItems(feedBlock.source, feedBlock.limit)
+        const archive =
+          feedBlock.source === 'posts' && pathname === '/aktuelles'
+            ? await postArchive(archiveQuery, feedBlock.limit)
+            : feedBlock.source === 'equipment' && pathname === '/technik'
+              ? await equipmentArchive(archiveQuery, feedBlock.limit)
+              : feedBlock.source === 'operations' && pathname === '/einsaetze'
+                ? await operationArchive(archiveQuery, feedBlock.limit)
+                : null
+        const items = archive
+          ? archive.docs
+          : usesSpecialRoutePresentation
+            ? []
+            : await getFeedItems(feedBlock.source, feedBlock.limit)
         const directoryCrew = routeIsTeamDirectory ? await getPublicCrew() : null
-        const archivedEvents = routeIsArchivedEvents ? await getPublicArchivedEvents(archivePage) : null
+        const archivedEvents = routeIsArchivedEvents
+          ? await getPublicArchivedEvents(archivePage)
+          : null
         const routeEvents = routeIsUpcomingEvents
           ? await getPublicEvents()
-          : archivedEvents?.docs ?? null
+          : (archivedEvents?.docs ?? null)
 
         return (
           <section className="ff-section" key={index}>
@@ -619,7 +691,11 @@ export async function PageRenderer({
                 <OperationsTable operations={items as Operation[]} timeZone={getSiteTimeZone()} />
               ) : routeIsUpcomingEvents || routeIsArchivedEvents ? (
                 <EventsAgendaSection
-                  archivePagination={archivedEvents ? { page: archivedEvents.page, totalPages: archivedEvents.totalPages } : undefined}
+                  archivePagination={
+                    archivedEvents
+                      ? { page: archivedEvents.page, totalPages: archivedEvents.totalPages }
+                      : undefined
+                  }
                   currentTimestamp={currentTimestamp}
                   eyebrow={feedBlock.eyebrow}
                   events={routeEvents ?? []}
@@ -658,7 +734,9 @@ export async function PageRenderer({
                   )}
                 </div>
               )}
-              {getFeedOverviewPath(feedBlock.source) &&
+              {archive ? <ArchivePager archive={archive} /> : null}
+              {!archive &&
+              getFeedOverviewPath(feedBlock.source) &&
               !(feedBlock.source === 'faqs' && pathname === '/faq') &&
               !(feedBlock.source === 'crew' && pathname === '/team') &&
               !(
@@ -738,8 +816,7 @@ export async function PageRenderer({
           }
         }
 
-        const ninaPresetKey =
-          warningsBlock.provider === 'dwd' ? warningsBlock.ninaPresetKey : null
+        const ninaPresetKey = warningsBlock.provider === 'dwd' ? warningsBlock.ninaPresetKey : null
         const ninaPreset = ninaPresetKey ? findWarningPreset(presets, ninaPresetKey, 'nina') : null
         const [snapshot, ninaSnapshot] = await Promise.all([
           getWarningSnapshotFromConfig({
@@ -787,11 +864,15 @@ export async function PageRenderer({
                     </p>
                     <p className="mt-2 text-sm text-neutral-600">
                       Stand:{' '}
-                      {warningsBlock.provider === 'dwd'
-                        ? (snapshot?.dwdWeather?.updatedLabel ?? 'Nicht verfügbar')
-                        : snapshot?.updatedAt
-                          ? dateFormat.format(new Date(snapshot.updatedAt))
-                          : 'Nicht verfügbar'}
+                      {snapshot && snapshot.warningFeedState !== 'unavailable'
+                        ? dateFormat.format(new Date(snapshot.fetchedAt))
+                        : 'Nicht verfügbar'}
+                      {snapshot?.updatedAt && (
+                        <> · Quelle: {dateFormat.format(new Date(snapshot.updatedAt))}</>
+                      )}
+                      {snapshot?.dwdWeather && (
+                        <> · Vorhersage: {snapshot.dwdWeather.updatedLabel}</>
+                      )}
                     </p>
                     <div className="mt-4 empty:hidden">
                       <WarningFeedNotice provider={warningsBlock.provider} snapshot={snapshot} />
@@ -806,18 +887,14 @@ export async function PageRenderer({
                           </p>
                           <div className="mt-4 grid gap-4">
                             <div>
-                              <p className="ff-label">
-                                Kurzlage
-                              </p>
+                              <p className="ff-label">Kurzlage</p>
                               <p className="mt-2 text-sm text-neutral-700">
                                 {snapshot?.dwdWeather?.summary ??
                                   'Aktuell liegt keine Kurzlage vor.'}
                               </p>
                             </div>
                             <div>
-                              <p className="ff-label">
-                                Ausblick
-                              </p>
+                              <p className="ff-label">Ausblick</p>
                               <p className="mt-2 text-sm text-neutral-700">
                                 {snapshot?.dwdWeather?.tonightTomorrow ??
                                   'Aktuell liegt kein Ausblick vor.'}
@@ -1054,7 +1131,11 @@ export async function PageRenderer({
 
       if (block.blockType === 'tech-overview') {
         const techOverviewBlock = block as unknown as TechOverviewBlockData
-        const equipment = await getPublicEquipment()
+        const archive =
+          pathname === '/technik'
+            ? await equipmentArchive(archiveQuery, techOverviewBlock.maxItems || 12)
+            : null
+        const equipment = archive?.docs ?? (await getPublicEquipment())
 
         return (
           <section className="ff-section" key={index}>
@@ -1069,6 +1150,7 @@ export async function PageRenderer({
                 showFeaturedProfile={techOverviewBlock.showFeaturedProfile}
                 showStats={techOverviewBlock.showStats}
               />
+              {archive && <ArchivePager archive={archive} />}
             </div>
           </section>
         )
@@ -1076,12 +1158,17 @@ export async function PageRenderer({
 
       if (block.blockType === 'operations-log') {
         const operationsLogBlock = block as unknown as OperationsLogBlockData
-        const operations = await getPublicOperations()
+        const archive =
+          pathname === '/einsaetze'
+            ? await operationArchive(archiveQuery, operationsLogBlock.maxItems || 25)
+            : null
+        const operations = archive?.docs ?? (await getPublicOperations())
 
         return (
           <section className="ff-section" key={index}>
             <div className="site-container">
               <OperationsLogSection
+                archive={archive}
                 eyebrow={operationsLogBlock.eyebrow}
                 headline={operationsLogBlock.headline}
                 intro={operationsLogBlock.intro}
@@ -1090,6 +1177,7 @@ export async function PageRenderer({
                 showFilters={operationsLogBlock.showFilters}
                 showStats={operationsLogBlock.showStats}
               />
+              {archive && <ArchivePager archive={archive} />}
             </div>
           </section>
         )

@@ -63,6 +63,20 @@ const nextConfig: NextConfig = {
         source: '/:path*',
         headers: securityHeaders,
       },
+      // Native checkout starts locally, then a 303 navigates to the verified
+      // provider. Browsers can apply form-action to that redirect as well.
+      {
+        source: '/kurse/:slug/anmeldung',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: contentSecurityPolicy.replace(
+              "form-action 'self'",
+              "form-action 'self' https://paypal.com https://www.paypal.com https://sandbox.paypal.com https://www.sandbox.paypal.com",
+            ),
+          },
+        ],
+      },
     ]
   },
   webpack: (webpackConfig) => {

@@ -1,7 +1,9 @@
+import { operationArchive } from '@/lib/trustred/archive'
+import { ArchivePager } from '@/components/trustred/ArchivePager'
 import { ConfiguredPageRoute } from '@/components/trustred/ConfiguredPageRoute'
 import { OperationsLogSection } from '@/components/trustred/OperationsLogSection'
 import { SiteShell } from '@/components/trustred/SiteShell'
-import { getPublicOperations, getSiteSettings } from '@/lib/trustred/cms'
+import { getSiteSettings } from '@/lib/trustred/cms'
 
 type Props = {
   searchParams: Promise<{
@@ -12,16 +14,23 @@ type Props = {
 export default async function OperationsIndexPage({ searchParams }: Props) {
   const resolvedSearchParams = await searchParams
   const configuredPage = await ConfiguredPageRoute({
+    archiveQuery: resolvedSearchParams,
     pageSlug: 'einsaetze',
     pathname: '/einsaetze',
-    submittedForm: typeof resolvedSearchParams.submittedForm === 'string' ? resolvedSearchParams.submittedForm : null,
+    submittedForm:
+      typeof resolvedSearchParams.submittedForm === 'string'
+        ? resolvedSearchParams.submittedForm
+        : null,
   })
 
   if (configuredPage) {
     return configuredPage
   }
 
-  const [operations, settings] = await Promise.all([getPublicOperations(), getSiteSettings()])
+  const [archive, settings] = await Promise.all([
+    operationArchive(resolvedSearchParams),
+    getSiteSettings(),
+  ])
 
   return (
     <SiteShell pathname="/einsaetze" settings={settings}>
@@ -31,11 +40,12 @@ export default async function OperationsIndexPage({ searchParams }: Props) {
             eyebrow="Einsatzhistorie"
             headline="Öffentliche Einsatzübersicht"
             intro="Kompakte Übersicht der zuletzt freigegebenen Einsätze. Die Darstellung orientiert sich bewusst am dichten, schnell scanbaren Trustred-Muster aus dem bisherigen System."
-            maxItems={100}
-            operations={operations}
+            archive={archive}
+            operations={archive.docs}
             showFilters
             showStats
           />
+          <ArchivePager archive={archive} />
         </div>
       </section>
     </SiteShell>

@@ -99,7 +99,11 @@ export function PrimaryNav({ items, label = 'Hauptnavigation', moreLabel = 'Mehr
           <li key={item.href}>
             <Link
               aria-current={item.active ? 'page' : undefined}
-              className={item.active ? 'nav-pill nav-pill-active whitespace-nowrap' : 'nav-pill whitespace-nowrap'}
+              className={
+                item.active
+                  ? 'nav-pill nav-pill-active whitespace-nowrap'
+                  : 'nav-pill whitespace-nowrap'
+              }
               href={item.href}
             >
               {item.label}
@@ -134,13 +138,15 @@ export function PrimaryNav({ items, label = 'Hauptnavigation', moreLabel = 'Mehr
                   <path d="m6 9 6 6 6-6" />
                 </svg>
               </summary>
-              <div className="absolute right-0 top-[calc(100%+0.6rem)] z-50 min-w-[15rem] rounded-2xl border border-border-subtle bg-white p-2 shadow-overlay">
+              <div className="absolute right-0 top-[calc(100%+0.6rem)] z-50 max-h-[55dvh] overflow-y-auto [overflow-wrap:anywhere] w-[min(18rem,75vw)] rounded-2xl border border-border-subtle bg-white p-2 shadow-overlay">
                 <ul className="grid gap-1">
                   {hidden.map((item) => (
                     <li key={item.href}>
                       <Link
                         aria-current={item.active ? 'page' : undefined}
-                        className={item.active ? 'nav-pill nav-pill-active w-full' : 'nav-pill w-full'}
+                        className={
+                          item.active ? 'nav-pill nav-pill-active w-full' : 'nav-pill w-full'
+                        }
                         href={item.href}
                       >
                         {item.label}
@@ -155,7 +161,7 @@ export function PrimaryNav({ items, label = 'Hauptnavigation', moreLabel = 'Mehr
       </ul>
       <ul
         aria-hidden="true"
-        className="pointer-events-none invisible absolute left-0 top-0 flex flex-nowrap gap-1"
+        className="pointer-events-none invisible absolute left-0 top-0 flex w-full flex-nowrap gap-1 overflow-hidden [&>li]:shrink-0"
         ref={measureRef}
       >
         {items.map((item) => (

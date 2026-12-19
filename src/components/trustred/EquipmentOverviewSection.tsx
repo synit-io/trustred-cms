@@ -30,9 +30,12 @@ export function EquipmentOverviewSection({
   const limitedEquipment = equipment.slice(0, safeMaxItems)
   const featuredItem =
     (featuredEquipmentId
-      ? limitedEquipment.find((item) => item.id === featuredEquipmentId) ?? equipment.find((item) => item.id === featuredEquipmentId)
+      ? (limitedEquipment.find((item) => item.id === featuredEquipmentId) ??
+        equipment.find((item) => item.id === featuredEquipmentId))
       : limitedEquipment[0]) ?? null
-  const overviewItems = limitedEquipment.filter((item) => item.id !== featuredItem?.id)
+  const overviewItems = limitedEquipment.filter(
+    (item) => !showFeaturedProfile || item.id !== featuredItem?.id,
+  )
   const totalFacts = limitedEquipment.reduce((sum, item) => sum + (item.facts?.length ?? 0), 0)
 
   return (
@@ -47,11 +50,15 @@ export function EquipmentOverviewSection({
         <div className="grid gap-4 md:grid-cols-3">
           <article className="ff-card">
             <p className="ff-label">Öffentliche Technikprofile</p>
-            <p className="mt-3 font-headline text-4xl font-semibold text-neutral-900">{limitedEquipment.length}</p>
+            <p className="mt-3 font-headline text-4xl font-semibold text-neutral-900">
+              {limitedEquipment.length}
+            </p>
           </article>
           <article className="ff-card">
             <p className="ff-label">Strukturierte Fakten</p>
-            <p className="mt-3 font-headline text-4xl font-semibold text-neutral-900">{totalFacts}</p>
+            <p className="mt-3 font-headline text-4xl font-semibold text-neutral-900">
+              {totalFacts}
+            </p>
           </article>
           <article className="ff-card">
             <p className="ff-label">Darstellungsstil</p>
@@ -69,8 +76,12 @@ export function EquipmentOverviewSection({
             <h3 className="text-[clamp(1.8rem,4vw,3rem)]">{featuredItem.name}</h3>
             <p className="mt-4 text-base leading-8 text-neutral-700">{featuredItem.summary}</p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className={getStatusBadgeClass('brand')}>{featuredItem.callSign || 'Kein Funkrufname'}</span>
-              <span className={getStatusBadgeClass('neutral')}>{(featuredItem.facts ?? []).length} Fakten</span>
+              <span className={getStatusBadgeClass('brand')}>
+                {featuredItem.callSign || 'Kein Funkrufname'}
+              </span>
+              <span className={getStatusBadgeClass('neutral')}>
+                {(featuredItem.facts ?? []).length} Fakten
+              </span>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link className="ff-btn-accent" href={getEquipmentPath(featuredItem.slug)}>
@@ -115,8 +126,12 @@ export function EquipmentOverviewSection({
                 <MediaPlaceholder className="h-64 w-full" />
               )}
               <div className="flex flex-wrap items-center gap-2">
-                <span className={getStatusBadgeClass('brand')}>{item.callSign || 'Kein Funkrufname'}</span>
-                <span className={getStatusBadgeClass('neutral')}>{(item.facts ?? []).length} Fakten</span>
+                <span className={getStatusBadgeClass('brand')}>
+                  {item.callSign || 'Kein Funkrufname'}
+                </span>
+                <span className={getStatusBadgeClass('neutral')}>
+                  {(item.facts ?? []).length} Fakten
+                </span>
               </div>
               <div>
                 <h3 className="text-2xl">{item.name}</h3>
@@ -125,7 +140,10 @@ export function EquipmentOverviewSection({
               {(item.facts ?? []).length > 0 ? (
                 <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                   {(item.facts ?? []).slice(0, 3).map((fact, index) => (
-                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3" key={`equipment-preview-${item.id}-${index}`}>
+                    <div
+                      className="rounded-xl border border-neutral-200 bg-neutral-50 p-3"
+                      key={`equipment-preview-${item.id}-${index}`}
+                    >
                       <p className="ff-label">{fact.label}</p>
                       <p className="mt-2 text-sm font-semibold text-neutral-900">{fact.value}</p>
                     </div>
@@ -144,10 +162,13 @@ export function EquipmentOverviewSection({
         <article className="ff-card grid gap-4 border-dashed">
           <div>
             <p className="ff-kicker">Noch keine Technikprofile</p>
-            <h3 className="text-[clamp(1.4rem,4vw,2.2rem)]">Aktuell sind noch keine öffentlichen Technikprofile vorhanden.</h3>
+            <h3 className="text-[clamp(1.4rem,4vw,2.2rem)]">
+              Aktuell sind noch keine öffentlichen Technikprofile vorhanden.
+            </h3>
           </div>
           <p className="text-sm leading-7 text-neutral-700">
-            Sobald Fahrzeuge oder Ausstattung für die öffentliche Darstellung freigegeben wurden, erscheinen sie hier mit Bild, Funkrufname und den wichtigsten Einsatzdaten.
+            Sobald Fahrzeuge oder Ausstattung für die öffentliche Darstellung freigegeben wurden,
+            erscheinen sie hier mit Bild, Funkrufname und den wichtigsten Einsatzdaten.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link className="ff-btn-accent" href="/kontakt">

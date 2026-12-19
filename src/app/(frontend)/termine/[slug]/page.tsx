@@ -5,7 +5,8 @@ import { notFound } from 'next/navigation'
 
 import { ShareActions } from '@/components/trustred/ShareActions'
 import { SiteShell } from '@/components/trustred/SiteShell'
-import { getPublicEventBySlug, getPublicEvents, getSiteSettings } from '@/lib/trustred/cms'
+import { withEventActions } from '@/lib/trustred/courses/event-actions'
+import { getPayloadClient, getPublicEventBySlug, getPublicEvents, getSiteSettings } from '@/lib/trustred/cms'
 import { eventTypeLabels, formatDateTimeRange, getDateBadgeClass, getEventPath, getEventTypeBadgeClass, getMediaImage, getStatusBadgeClass } from '@/lib/trustred/public-content'
 
 type Props = {
@@ -28,6 +29,8 @@ export default async function EventDetailPage({ params }: Props) {
     notFound()
   }
 
+  const [{ courseAction }] = await withEventActions(await getPayloadClient(), [event])
+  const interest = courseAction === undefined && event.registrationEnabled
   const eventImage = getMediaImage(event.featuredImage, 'feature')
   const relatedEvents = events.filter((entry) => entry.slug !== event.slug).slice(0, 3)
 
@@ -99,9 +102,11 @@ export default async function EventDetailPage({ params }: Props) {
               <div className="rounded-xl border border-neutral-200 bg-white p-5">
                 <p className="ff-label">Teilnahme</p>
                 <p className="mt-3 text-sm leading-7 text-neutral-700">
-                  {event.registrationEnabled
+                  {courseAction?.status ?? (courseAction === null
+                    ? 'Die Kursanmeldung ist derzeit nicht verfügbar.'
+                    : interest
                     ? 'Für diesen Termin ist eine Anmeldung vorgesehen. Die organisatorische Abstimmung erfolgt intern oder über den veröffentlichten Hinweis.'
-                    : 'Dieser öffentliche Termin kommt ohne gesonderte Anmeldung aus, sofern vor Ort nichts anderes kommuniziert wird.'}
+                    : 'Dieser öffentliche Termin kommt ohne gesonderte Anmeldung aus, sofern vor Ort nichts anderes kommuniziert wird.')}
                 </p>
               </div>
               <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
@@ -110,8 +115,8 @@ export default async function EventDetailPage({ params }: Props) {
                   <Link className="ff-btn-ghost" href={`/termine/${encodeURIComponent(event.slug)}/ics`}>
                     Zum Kalendar hinzufügen
                   </Link>
-                  <Link className="ff-btn-accent" href={event.registrationEnabled ? '/mitmachen' : '/kontakt'}>
-                    {event.registrationEnabled ? 'Interesse melden' : 'Kontakt'}
+                  <Link className="ff-btn-accent" href={courseAction?.href ?? (interest ? '/mitmachen' : '/kontakt')}>
+                    {courseAction?.label ?? (interest ? 'Interesse melden' : 'Kontakt')}
                   </Link>
                 </div>
               </div>

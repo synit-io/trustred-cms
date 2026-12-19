@@ -8,6 +8,7 @@ import { getSiteSettings } from '@/lib/trustred/cms'
 import {
   getPublicForm,
   getPublicFormConfig,
+  renderableFormCopy,
   submitPublicForm,
   toPublicFormError,
 } from '@/lib/trustred/public-forms'
@@ -107,7 +108,9 @@ export default async function ContactPage({ searchParams }: Props) {
 
             <div className="grid gap-4">
               {sent === '1' ? (
-                <div className="ff-callout ff-callout--success">{config.successMessage}</div>
+                <div className="ff-callout ff-callout--success">
+                  {renderableFormCopy(form, config).successMessage}
+                </div>
               ) : null}
               <PublicForm action={submitAction} description={config.description} form={form} />
             </div>

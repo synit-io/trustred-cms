@@ -1,11 +1,12 @@
+import { safeTheme } from '@/lib/trustred/theme'
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 
-import { trustredRoles, userHasRole } from '@/access/hasRole'
+import { getManagementAccess } from '@/access/courses'
 import { BrandMark } from '@/components/trustred/BrandMark'
 import { PrimaryNav } from '@/components/trustred/PrimaryNav'
 import { getEditorialContext } from '@/lib/trustred/editorial'
-import type { Media, User } from '@/payload-types'
+import type { Media } from '@/payload-types'
 
 type NavItem = {
   href: string
@@ -30,6 +31,7 @@ type Props = {
       href?: string | null
       label?: string | null
     } | null
+    legalLinks?: NavItem[]
     navigation?: NavItem[] | null
     siteName?: string | null
     taglinePrimary?: string | null
@@ -51,8 +53,8 @@ function isActive(pathname: string, href: string) {
 
 async function getCanAccessManage() {
   try {
-    const { user } = await getEditorialContext()
-    return userHasRole(user as User | null | undefined, trustredRoles.anyEditorial)
+    const { payload, user } = await getEditorialContext()
+    return (await getManagementAccess(payload, user)).landing
   } catch {
     return false
   }
@@ -69,13 +71,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
   return (
     <div
       className="ff-theme min-h-screen bg-surface-page text-neutral-900"
-      style={
-        {
-          '--brand-500': theme.brandColor ?? '#871d33',
-          '--brand-700': theme.brandColorStrong ?? '#6d1729',
-          '--surface-page': theme.surfaceColor ?? '#f7f7f4',
-        } as CSSProperties
-      }
+      style={safeTheme(theme) as CSSProperties}
     >
       <a
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-sm focus:text-white"
@@ -83,7 +79,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
       >
         Direkt zum Inhalt
       </a>
-      <div className="sticky top-0 z-40">
+      <div className="sticky top-0 z-40 [@media(max-height:32rem)]:relative">
         <div className="stripe-bg h-3" />
         {announcementEnabled ? (
           <div className="ff-announcement">
@@ -103,7 +99,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
           <div className="site-container flex flex-col gap-3 py-3 xl:flex-row xl:items-center xl:justify-between xl:gap-6">
             <div className="flex items-center justify-between gap-4 xl:shrink-0">
               <Link
-                className="inline-flex min-w-0 max-w-[22rem] shrink-0 items-center gap-3 rounded-lg"
+                className="inline-flex min-w-0 max-w-[22rem] [overflow-wrap:anywhere] items-center gap-3 rounded-lg"
                 href="/"
               >
                 <BrandMark
@@ -122,7 +118,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
                   ) : null}
                 </span>
               </Link>
-              <details className="group relative xl:hidden">
+              <details className="group relative shrink-0 xl:hidden">
                 <summary className="ff-btn-ghost min-h-10 cursor-pointer list-none px-3">
                   <span>Menü</span>
                   <svg
@@ -138,7 +134,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </summary>
-                <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-border-subtle bg-white p-3 shadow-overlay">
+                <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 max-h-[50dvh] overflow-y-auto [overflow-wrap:anywhere] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-border-subtle bg-white p-3 shadow-overlay">
                   <nav aria-label="Hauptnavigation mobil" className="grid gap-1">
                     {nav.map((item) => (
                       <Link
@@ -158,7 +154,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
                       {joinLabel}
                     </Link>
                     {canAccessManage ? (
-                      <Link className="ff-btn-manage-site mt-1 w-full" href="/manage">
+                      <Link className="ff-btn-manage-site mt-1 w-full" href={canAccessManage}>
                         Verwaltung
                       </Link>
                     ) : null}
@@ -179,7 +175,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
                   {joinLabel}
                 </Link>
                 {canAccessManage ? (
-                  <Link className="ff-btn-manage-site min-h-10" href="/manage">
+                  <Link className="ff-btn-manage-site min-h-10" href={canAccessManage}>
                     Verwaltung
                   </Link>
                 ) : null}
@@ -191,7 +187,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
       <main className="ff-main" id="main-content">
         {children}
       </main>
-      <footer className="ff-inverse mt-20">
+      <footer className="ff-inverse mt-20 [overflow-wrap:anywhere]">
         <div className="stripe-bg h-3" />
         <div className="site-container grid gap-10 py-12 md:grid-cols-2 xl:grid-cols-[1.2fr_0.8fr_0.9fr_1.1fr]">
           <div>
@@ -202,7 +198,7 @@ export async function SiteShell({ children, pathname, settings }: Props) {
                 siteName={settings.siteName}
                 tone="inverse"
               />
-              <h2 className="text-2xl">{settings.siteName}</h2>
+              <h2 className="min-w-0 text-2xl">{settings.siteName}</h2>
             </div>
             {settings.taglinePrimary ? (
               <p className="mt-3 text-neutral-300">{settings.taglinePrimary}</p>
@@ -248,7 +244,10 @@ export async function SiteShell({ children, pathname, settings }: Props) {
               <p className="whitespace-pre-line text-neutral-200">{settings.contact?.address}</p>
               {settings.contact?.email ? (
                 <p className="mt-3 text-neutral-200">
-                  <a className="underline-offset-4 hover:underline" href={`mailto:${settings.contact.email}`}>
+                  <a
+                    className="underline-offset-4 hover:underline"
+                    href={`mailto:${settings.contact.email}`}
+                  >
                     {settings.contact.email}
                   </a>
                 </p>
@@ -259,6 +258,11 @@ export async function SiteShell({ children, pathname, settings }: Props) {
         <div className="border-t border-white/10">
           <div className="site-container flex flex-wrap items-center justify-between gap-2 py-4 text-xs text-neutral-400">
             <span>{settings.siteName}</span>
+            {settings.legalLinks?.map(({ href, label }) => (
+              <Link className="underline" key={href} href={href}>
+                {label}
+              </Link>
+            ))}
             <span>Betrieben mit TrustRed CMS</span>
           </div>
         </div>

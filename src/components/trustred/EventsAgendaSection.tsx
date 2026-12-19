@@ -11,12 +11,27 @@ import {
   getStatusBadgeClass,
   shouldShowImagePlaceholder,
 } from '@/lib/trustred/public-content'
-import type { Event } from '@/payload-types'
+import type { PublicEvent } from '@/lib/trustred/courses/event-actions'
+
+export function EventRegistrationAction({ event }: {
+  event: Pick<PublicEvent, 'registrationEnabled' | 'courseAction'>
+}) {
+  if (event.courseAction) {
+    return (
+      <Link className="ff-btn-ghost min-h-9 px-3" href={event.courseAction.href}>
+        {event.courseAction.label}
+      </Link>
+    )
+  }
+  return event.courseAction === undefined && event.registrationEnabled ? (
+    <span className={getStatusBadgeClass('published')}>Anmeldung aktiv</span>
+  ) : null
+}
 
 type Props = {
   archivePagination?: { page: number; totalPages: number }
   eyebrow?: string | null
-  events: Event[]
+  events: PublicEvent[]
   headline: string
   intro?: string | null
   mode: 'archive' | 'upcoming'
@@ -89,7 +104,8 @@ export function EventsAgendaSection({
                   </p>
                   <p className="mt-3 text-sm leading-7 text-neutral-700">{event.summary}</p>
                 </div>
-                <div>
+                <div className="flex flex-wrap gap-2">
+                  {event.courseAction ? <EventRegistrationAction event={event} /> : null}
                   <Link className="ff-btn-accent" href={getEventPath(event.slug)}>
                     Detail ansehen
                   </Link>
@@ -146,7 +162,7 @@ export function EventsAgendaSection({
 
   const [nextEvent, ...remainingEvents] = filteredEvents
   const leadImage = nextEvent ? getMediaImage(nextEvent.featuredImage, 'feature') : null
-  const groupedEvents = remainingEvents.reduce<Map<string, Event[]>>((groups, event) => {
+  const groupedEvents = remainingEvents.reduce<Map<string, PublicEvent[]>>((groups, event) => {
     const key = formatMonthYear(event.startsAt)
     const existing = groups.get(key) ?? []
     existing.push(event)
@@ -191,9 +207,7 @@ export function EventsAgendaSection({
               <span className={getEventTypeBadgeClass(nextEvent.eventType)}>
                 {eventTypeLabels[nextEvent.eventType] ?? nextEvent.eventType}
               </span>
-              {nextEvent.registrationEnabled ? (
-                <span className={getStatusBadgeClass('published')}>Anmeldung aktiv</span>
-              ) : null}
+              <EventRegistrationAction event={nextEvent} />
             </div>
             <h3 className="mt-4 text-[clamp(1.8rem,4vw,3rem)]">{nextEvent.title}</h3>
             <p className="mt-3 text-base leading-8 text-neutral-700">{nextEvent.summary}</p>
@@ -244,9 +258,7 @@ export function EventsAgendaSection({
                     <p className="mt-3 text-sm leading-7 text-neutral-700">{event.summary}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {event.registrationEnabled ? (
-                      <span className={getStatusBadgeClass('published')}>Anmeldung aktiv</span>
-                    ) : null}
+                    <EventRegistrationAction event={event} />
                     <Link
                       className="ff-btn-ghost"
                       href={`/termine/${encodeURIComponent(event.slug)}/ics`}
@@ -317,6 +329,7 @@ export function EventsAgendaSection({
                       <p className="mt-3 text-sm leading-7 text-neutral-700">{event.summary}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {event.courseAction ? <EventRegistrationAction event={event} /> : null}
                       <Link
                         className="ff-btn-ghost"
                         href={`/termine/${encodeURIComponent(event.slug)}/ics`}

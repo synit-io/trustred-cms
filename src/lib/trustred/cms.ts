@@ -1,8 +1,10 @@
+import { getCourseMode } from '@/lib/trustred/courses/settings'
 import { cache } from 'react'
 
 import { getPayload, type Where } from 'payload'
 
 import configPromise from '@/payload.config'
+import { type PublicEvent, withEventActions } from '@/lib/trustred/courses/event-actions'
 import { defaultSiteSettings } from '@/lib/trustred/defaults'
 import { parseOperationIdParam } from '@/lib/trustred/operations'
 import { normalizePublicPath, resolvePublicSlug, toPublicSlug } from '@/lib/trustred/slugify'
@@ -60,7 +62,7 @@ function withResolvedEquipmentSlug(item: Equipment) {
   }
 }
 
-function getPagePath(page: Pick<Page, 'breadcrumbs' | 'slug' | 'title'>) {
+export function getPagePath(page: Pick<Page, 'breadcrumbs' | 'slug' | 'title'>) {
   const breadcrumbUrl = page.breadcrumbs?.[page.breadcrumbs.length - 1]?.url
   if (breadcrumbUrl) {
     return normalizePublicPath(breadcrumbUrl)
@@ -78,7 +80,7 @@ async function getNavigationItems(payload: Awaited<ReturnType<typeof getPayloadC
   const result = await payload.find({
     collection: 'pages',
     depth: 0,
-    limit: 200,
+    pagination: false,
     overrideAccess: false,
     select: {
       breadcrumbs: true,
@@ -99,7 +101,7 @@ async function getNavigationItems(payload: Awaited<ReturnType<typeof getPayloadC
     },
   })
 
-  return (result.docs as Page[])
+  const navigation = (result.docs as Page[])
     .map((page) => withResolvedPageSlug(page))
     .filter((page) => page.showInNavigation !== false)
     .slice()
@@ -116,6 +118,26 @@ async function getNavigationItems(payload: Awaited<ReturnType<typeof getPayloadC
       href: getPagePath(page),
       label: String(page.navigationLabel ?? page.title ?? page.slug),
     }))
+  if (
+    !navigation.some(({ href }) => href === '/kurse') &&
+    (await getCourseMode(payload)) !== 'disabled'
+  )
+    navigation.push({ href: '/kurse', label: 'Kurse' })
+  return navigation
+}
+
+async function getLegalLinks(payload: Awaited<ReturnType<typeof getPayloadClient>>) {
+  const { docs } = await payload.find({
+    collection: 'pages',
+    depth: 0,
+    overrideAccess: false,
+    limit: 2,
+    where: { slug: { in: ['impressum', 'datenschutz'] }, _status: { equals: 'published' } },
+    select: { title: true, slug: true, breadcrumbs: true },
+  })
+  return docs
+    .map((page) => ({ href: getPagePath(page), label: page.title }))
+    .filter(({ href }) => href === '/impressum' || href === '/datenschutz')
 }
 
 export const getPayloadClient = cache(async () => {
@@ -125,18 +147,20 @@ export const getPayloadClient = cache(async () => {
 
 export const getSiteSettings = cache(async () => {
   const payload = await getPayloadClient()
-  const [settings, navigation] = await Promise.all([
+  const [settings, navigation, legalLinks] = await Promise.all([
     payload.findGlobal({
       slug: 'site-settings',
       overrideAccess: false,
     }),
     getNavigationItems(payload),
+    getLegalLinks(payload),
   ])
 
   return {
     ...defaultSiteSettings,
     ...settings,
     navigation,
+    legalLinks,
     announcement: {
       ...defaultSiteSettings.announcement,
       ...settings.announcement,
@@ -167,7 +191,7 @@ export const getWarningSettings = cache(async () => {
     const payload = await getPayloadClient()
     const presets = await payload.find({
       collection: 'warning-presets',
-      limit: 200,
+      pagination: false,
       overrideAccess: false,
       sort: 'label',
     })
@@ -195,17 +219,15 @@ export const getPageBySlug = cache(async (slug: string) => {
   const payload = await getPayloadClient()
   const result = await payload.find({
     collection: 'pages',
+    context: { renderCourseBlock: true },
     depth: pageDepth,
-    limit: 100,
+    // Slugs are globally unique and indexed. Ancestor breadcrumbs must never
+    // fill a candidate page before the requested document is considered.
+    limit: 1,
     overrideAccess: false,
     where: {
       and: [
-        {
-          or: [
-            { slug: { equals: lastSegment } },
-            { 'breadcrumbs.url': { equals: normalizedPath } },
-          ],
-        },
+        { slug: { equals: lastSegment } },
         {
           or: [{ _status: { equals: 'published' } }, { _status: { exists: false } }],
         },
@@ -213,7 +235,6 @@ export const getPageBySlug = cache(async (slug: string) => {
     },
   })
 
-  // A page can match the slug or carry the path in an earlier breadcrumb entry.
   // Only the page's own resolved path is allowed to answer the request.
   const match = (result.docs as Page[])
     .map(withResolvedPageSlug)
@@ -226,6 +247,7 @@ export const getFeedItems = cache(async (source: FeedSource, limit: number) => {
   const payload = await getPayloadClient()
   const result = await payload.find({
     collection: source,
+    overrideAccess: source !== 'events',
     limit,
     sort:
       source === 'operations'
@@ -251,7 +273,9 @@ export const getFeedItems = cache(async (source: FeedSource, limit: number) => {
             : undefined,
   })
 
-  return result.docs
+  return source === 'events'
+    ? withEventActions(payload, result.docs as PayloadEvent[])
+    : result.docs
 })
 
 export const getPublicOperations = cache(async () => {
@@ -308,7 +332,7 @@ export const getPublicPosts = cache(async () => {
   return (result.docs as Post[]).map((item) => withResolvedPostSlug(item))
 })
 
-export const getPublicEvents = cache(async (): Promise<PayloadEvent[]> => {
+export const getPublicEvents = cache(async (): Promise<PublicEvent[]> => {
   const payload = await getPayloadClient()
   const now = new Date().toISOString()
   const availability: Where = {
@@ -344,8 +368,9 @@ export const getPublicEvents = cache(async (): Promise<PayloadEvent[]> => {
     }),
   ])
 
-  return [...upcoming.docs, ...archived.docs].map((item) =>
-    withResolvedEventSlug(item as PayloadEvent),
+  return withEventActions(
+    payload,
+    [...upcoming.docs, ...archived.docs].map((item) => withResolvedEventSlug(item as PayloadEvent)),
   )
 })
 
@@ -373,7 +398,10 @@ export const getPublicArchivedEvents = cache(async (page = 1) => {
   })
 
   return {
-    docs: result.docs.map((item) => withResolvedEventSlug(item as PayloadEvent)),
+    docs: await withEventActions(
+      payload,
+      result.docs.map((item) => withResolvedEventSlug(item as PayloadEvent)),
+    ),
     page: result.page ?? requestedPage,
     totalPages: result.totalPages,
   }
@@ -403,7 +431,7 @@ export const getPublicPostBySlug = cache(async (slug: string) => {
   const legacyResult = await payload.find({
     collection: 'posts',
     depth: 0,
-    limit: 200,
+    pagination: false,
     overrideAccess: false,
     select: { slug: true, title: true },
     where: {
@@ -437,7 +465,7 @@ export const getPublicEventBySlug = cache(async (slug: string): Promise<PayloadE
   const legacyResult = await payload.find({
     collection: 'events',
     depth: 0,
-    limit: 200,
+    pagination: false,
     overrideAccess: false,
     select: { slug: true, title: true },
     where: {
@@ -483,7 +511,7 @@ export const getPublicEquipmentBySlug = cache(async (slug: string) => {
   const legacyResult = await payload.find({
     collection: 'equipment',
     depth: 0,
-    limit: 200,
+    pagination: false,
     overrideAccess: false,
     select: { name: true, slug: true },
     sort: 'name',
@@ -548,7 +576,7 @@ export const getPublicFaqs = cache(async () => {
   const payload = await getPayloadClient()
   const result = await payload.find({
     collection: 'faqs',
-    limit: 200,
+    pagination: false,
     overrideAccess: false,
     sort: 'question',
   })

@@ -69,6 +69,7 @@ export async function PageFormBlock({ block, index, pathname, submittedForm }: P
       `form-${formReference.kind === 'preset' ? formReference.key : resolvedForm.form.id}-${index}`,
   )
   const successMessage = block.successMessage?.trim() || resolvedForm.successMessage
+  const intro = block.intro?.trim() || resolvedForm.description
   const isSubmitted = submittedForm === successToken
 
   async function submitAction(
@@ -99,18 +100,14 @@ export async function PageFormBlock({ block, index, pathname, submittedForm }: P
         <div className="ff-section-head">
           {block.eyebrow ? <p className="ff-kicker">{block.eyebrow}</p> : null}
           <h2 className="text-[clamp(1.8rem,4vw,3.2rem)]">{block.headline}</h2>
-          {block.intro ? <p className="text-lg leading-8 text-neutral-700">{block.intro}</p> : null}
+          {intro ? <p className="text-lg leading-8 text-neutral-700">{intro}</p> : null}
         </div>
 
         <div className="grid gap-4">
           {isSubmitted ? (
             <div className="ff-callout ff-callout--success">{successMessage}</div>
           ) : null}
-          <PublicForm
-            action={submitAction}
-            description={block.intro?.trim() || resolvedForm.description}
-            form={resolvedForm.form}
-          />
+          <PublicForm action={submitAction} hideHeader form={resolvedForm.form} />
         </div>
       </div>
     </section>

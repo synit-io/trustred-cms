@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 
 import {
   cookieConsentChangeEvent,
-  cookieConsentStorageKey,
+  getCookieConsentSnapshot,
   cookieConsentOpenManagerEvent,
   createAcceptedAllCookieConsentState,
   createCustomCookieConsentState,
@@ -43,14 +43,6 @@ const cookieCategories = [
     required: false,
   },
 ] as const
-
-function getCookieConsentSnapshot() {
-  if (typeof window === 'undefined') {
-    return null
-  }
-
-  return window.localStorage.getItem(cookieConsentStorageKey)
-}
 
 function subscribeToCookieConsentChanges(onStoreChange: () => void) {
   window.addEventListener(cookieConsentChangeEvent, onStoreChange)
@@ -91,6 +83,7 @@ export function CookieConsentManager() {
     () => null,
   )
   const consentState = useMemo(() => parseCookieConsentSnapshot(consentSnapshot), [consentSnapshot])
+  const [temporary, setTemporary] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   const [draftPreferences, setDraftPreferences] = useState({
@@ -126,8 +119,11 @@ export function CookieConsentManager() {
       (element): element is HTMLElement => element instanceof HTMLElement && element !== dialog,
     )
     const priorInert = background.map((element) => element.inert === true)
-    background.forEach((element) => { element.inert = true })
-    const focusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]'
+    background.forEach((element) => {
+      element.inert = true
+    })
+    const focusableSelector =
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]'
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
     focusable()[0]?.focus()
 
@@ -157,7 +153,9 @@ export function CookieConsentManager() {
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
-      background.forEach((element, index) => { element.inert = priorInert[index] })
+      background.forEach((element, index) => {
+        element.inert = priorInert[index]
+      })
       if (previouslyFocused?.isConnected) previouslyFocused.focus()
     }
   }, [settingsOpen])
@@ -166,6 +164,11 @@ export function CookieConsentManager() {
 
   return (
     <>
+      {temporary && (
+        <p role="status" className="ff-callout ff-callout--warning">
+          Die Auswahl gilt nur für diese Seite. Dein Browser konnte die Einstellung nicht speichern.
+        </p>
+      )}
       {!hasDecision ? (
         <section className="ff-cookie-banner" role="dialog" aria-label="Cookie-Hinweis">
           <div className="ff-cookie-banner__content">
@@ -181,7 +184,7 @@ export function CookieConsentManager() {
               className="ff-btn-ghost min-h-9 px-3"
               onClick={() => {
                 const state = createEssentialOnlyCookieConsentState()
-                writeCookieConsentState(state)
+                setTemporary(!writeCookieConsentState(state))
                 setSettingsOpen(false)
               }}
               type="button"
@@ -195,7 +198,7 @@ export function CookieConsentManager() {
               className="ff-btn-accent min-h-9 px-3"
               onClick={() => {
                 const state = createAcceptedAllCookieConsentState()
-                writeCookieConsentState(state)
+                setTemporary(!writeCookieConsentState(state))
                 setSettingsOpen(false)
               }}
               type="button"
@@ -226,118 +229,122 @@ export function CookieConsentManager() {
         </svg>
       </button>
 
-      {settingsOpen && typeof document !== 'undefined' ? createPortal(
-        <div
-          className="ff-cookie-modal"
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Cookie-Einstellungen"
-        >
-          <div className="ff-cookie-modal__backdrop" onClick={() => setSettingsOpen(false)} />
-          <div className="ff-cookie-modal__panel">
-            <button
-              aria-label="Cookie-Einstellungen schließen"
-              className="ff-btn-ghost ml-auto block min-h-9 px-3"
-              onClick={() => setSettingsOpen(false)}
-              type="button"
+      {settingsOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="ff-cookie-modal"
+              ref={dialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Cookie-Einstellungen"
             >
-              Schließen
-            </button>
-            <div>
-              <p className="ff-kicker">Datenschutzcenter</p>
-              <h3 className="text-2xl">Cookie- und Plugin-Einstellungen</h3>
-              <p className="mt-2 text-sm leading-7 text-neutral-700">
-                Hier steuerst du Cookies und Drittanbieter-Integrationen wie YouTube-Einbettungen
-                oder Social-Media-Plugins.
-              </p>
-            </div>
+              <div className="ff-cookie-modal__backdrop" onClick={() => setSettingsOpen(false)} />
+              <div className="ff-cookie-modal__panel">
+                <button
+                  aria-label="Cookie-Einstellungen schließen"
+                  className="ff-btn-ghost ml-auto block min-h-9 px-3"
+                  onClick={() => setSettingsOpen(false)}
+                  type="button"
+                >
+                  Schließen
+                </button>
+                <div>
+                  <p className="ff-kicker">Datenschutzcenter</p>
+                  <h3 className="text-2xl">Cookie- und Plugin-Einstellungen</h3>
+                  <p className="mt-2 text-sm leading-7 text-neutral-700">
+                    Hier steuerst du Cookies und Drittanbieter-Integrationen wie
+                    YouTube-Einbettungen oder Social-Media-Plugins.
+                  </p>
+                </div>
 
-            <div className="mt-5 grid gap-3">
-              {cookieCategories.map((category) => {
-                const checked =
-                  category.required ||
-                  (category.key === 'analytics'
-                    ? draftPreferences.analytics
-                    : category.key === 'externalMedia'
-                      ? draftPreferences.externalMedia
-                      : draftPreferences.socialMedia)
+                <div className="mt-5 grid gap-3">
+                  {cookieCategories.map((category) => {
+                    const checked =
+                      category.required ||
+                      (category.key === 'analytics'
+                        ? draftPreferences.analytics
+                        : category.key === 'externalMedia'
+                          ? draftPreferences.externalMedia
+                          : draftPreferences.socialMedia)
 
-                return (
-                  <label className="ff-cookie-option" key={category.key}>
-                    <div>
-                      <p className="font-semibold text-neutral-900">{category.label}</p>
-                      <p className="mt-1 text-sm leading-6 text-neutral-600">
-                        {category.description}
-                      </p>
-                    </div>
-                    <input
-                      checked={checked}
-                      disabled={category.required}
-                      onChange={(event) => {
-                        setDraftPreferences((current) => ({
-                          analytics:
-                            category.key === 'analytics' ? event.target.checked : current.analytics,
-                          externalMedia:
-                            category.key === 'externalMedia'
-                              ? event.target.checked
-                              : current.externalMedia,
-                          socialMedia:
-                            category.key === 'socialMedia'
-                              ? event.target.checked
-                              : current.socialMedia,
-                        }))
-                      }}
-                      type="checkbox"
-                    />
-                  </label>
-                )
-              })}
-            </div>
+                    return (
+                      <label className="ff-cookie-option" key={category.key}>
+                        <div>
+                          <p className="font-semibold text-neutral-900">{category.label}</p>
+                          <p className="mt-1 text-sm leading-6 text-neutral-600">
+                            {category.description}
+                          </p>
+                        </div>
+                        <input
+                          checked={checked}
+                          disabled={category.required}
+                          onChange={(event) => {
+                            setDraftPreferences((current) => ({
+                              analytics:
+                                category.key === 'analytics'
+                                  ? event.target.checked
+                                  : current.analytics,
+                              externalMedia:
+                                category.key === 'externalMedia'
+                                  ? event.target.checked
+                                  : current.externalMedia,
+                              socialMedia:
+                                category.key === 'socialMedia'
+                                  ? event.target.checked
+                                  : current.socialMedia,
+                            }))
+                          }}
+                          type="checkbox"
+                        />
+                      </label>
+                    )
+                  })}
+                </div>
 
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                className="ff-btn-ghost min-h-9 px-3"
-                onClick={() => {
-                  const state = createEssentialOnlyCookieConsentState()
-                  writeCookieConsentState(state)
-                  setSettingsOpen(false)
-                }}
-                type="button"
-              >
-                Nur essenziell
-              </button>
-              <button
-                className="ff-btn-ghost min-h-9 px-3"
-                onClick={() => {
-                  const state = createAcceptedAllCookieConsentState()
-                  writeCookieConsentState(state)
-                  setSettingsOpen(false)
-                }}
-                type="button"
-              >
-                Alle akzeptieren
-              </button>
-              <button
-                className="ff-btn-accent min-h-9 px-3"
-                onClick={() => {
-                  const state = createCustomCookieConsentState({
-                    analytics: draftPreferences.analytics,
-                    externalMedia: draftPreferences.externalMedia,
-                    socialMedia: draftPreferences.socialMedia,
-                  })
-                  writeCookieConsentState(state)
-                  setSettingsOpen(false)
-                }}
-                type="button"
-              >
-                Auswahl speichern
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      ) : null}
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    className="ff-btn-ghost min-h-9 px-3"
+                    onClick={() => {
+                      const state = createEssentialOnlyCookieConsentState()
+                      setTemporary(!writeCookieConsentState(state))
+                      setSettingsOpen(false)
+                    }}
+                    type="button"
+                  >
+                    Nur essenziell
+                  </button>
+                  <button
+                    className="ff-btn-ghost min-h-9 px-3"
+                    onClick={() => {
+                      const state = createAcceptedAllCookieConsentState()
+                      setTemporary(!writeCookieConsentState(state))
+                      setSettingsOpen(false)
+                    }}
+                    type="button"
+                  >
+                    Alle akzeptieren
+                  </button>
+                  <button
+                    className="ff-btn-accent min-h-9 px-3"
+                    onClick={() => {
+                      const state = createCustomCookieConsentState({
+                        analytics: draftPreferences.analytics,
+                        externalMedia: draftPreferences.externalMedia,
+                        socialMedia: draftPreferences.socialMedia,
+                      })
+                      setTemporary(!writeCookieConsentState(state))
+                      setSettingsOpen(false)
+                    }}
+                    type="button"
+                  >
+                    Auswahl speichern
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   )
 }

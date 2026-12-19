@@ -19,6 +19,7 @@ export function PublicForm({ action, className, description, form, hideHeader = 
 
   return (
     <form
+      aria-label={form.title}
       action={formAction}
       className={className ? `${className} grid gap-6` : 'ff-card grid gap-6'}
     >

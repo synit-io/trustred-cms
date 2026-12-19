@@ -1,3 +1,4 @@
+import { isCourseDemo } from '@/lib/trustred/courses/demo'
 import React from 'react'
 import { CookieConsentManager } from '@/components/trustred/CookieConsentManager'
 import { getSiteSettings } from '@/lib/trustred/cms'
@@ -24,6 +25,12 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
   return (
     <html lang="de" data-scroll-behavior="smooth">
       <body>
+        {isCourseDemo() && (
+          <aside className="bg-amber-100 p-3 text-center text-neutral-900">
+            Demo · Nur Testdaten und Adressen mit @example.test verwenden. Zahlungen und
+            E-Mail-Bestätigung werden simuliert. Die Kursdaten werden täglich zurückgesetzt.
+          </aside>
+        )}
         <div>{children}</div>
         <CookieConsentManager />
       </body>

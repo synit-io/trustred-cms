@@ -58,7 +58,9 @@ export function createEssentialOnlyCookieConsentState(): CookieConsentState {
   }
 }
 
-export function createCustomCookieConsentState(preferences: Partial<CookieConsentPreferences>): CookieConsentState {
+export function createCustomCookieConsentState(
+  preferences: Partial<CookieConsentPreferences>,
+): CookieConsentState {
   return {
     decision: 'custom',
     preferences: {
@@ -86,21 +88,39 @@ export function sanitizeCookieConsentState(value: unknown): CookieConsentState |
     return null
   }
 
+  if (
+    !['accepted-all', 'essential-only', 'custom'].includes(candidate.decision ?? '') ||
+    candidate.preferences.essential !== true ||
+    [
+      candidate.preferences.analytics,
+      candidate.preferences.externalMedia,
+      candidate.preferences.socialMedia,
+    ].some(
+      (value) => typeof value !== 'boolean' || (candidate.decision === 'essential-only' && value),
+    )
+  )
+    return null
+
   const preferences: CookieConsentPreferences = {
     analytics: Boolean((candidate.preferences as Partial<CookieConsentPreferences>).analytics),
     essential: true,
-    externalMedia: Boolean((candidate.preferences as Partial<CookieConsentPreferences>).externalMedia),
+    externalMedia: Boolean(
+      (candidate.preferences as Partial<CookieConsentPreferences>).externalMedia,
+    ),
     socialMedia: Boolean((candidate.preferences as Partial<CookieConsentPreferences>).socialMedia),
   }
 
   const decision: CookieConsentDecision =
-    candidate.decision === 'accepted-all' || candidate.decision === 'custom' || candidate.decision === 'essential-only'
+    candidate.decision === 'accepted-all' ||
+    candidate.decision === 'custom' ||
+    candidate.decision === 'essential-only'
       ? candidate.decision
       : 'custom'
 
-  const updatedAt = typeof candidate.updatedAt === 'string' && candidate.updatedAt.length > 0
-    ? candidate.updatedAt
-    : new Date().toISOString()
+  const updatedAt =
+    typeof candidate.updatedAt === 'string' && candidate.updatedAt.length > 0
+      ? candidate.updatedAt
+      : new Date().toISOString()
 
   return {
     decision,
@@ -110,33 +130,51 @@ export function sanitizeCookieConsentState(value: unknown): CookieConsentState |
   }
 }
 
-export function readCookieConsentState(): CookieConsentState | null {
-  if (typeof window === 'undefined') {
-    return null
-  }
+let volatileConsent: string | null = null
 
-  const raw = window.localStorage.getItem(cookieConsentStorageKey)
-  if (!raw) {
-    return null
-  }
-
+export function getCookieConsentSnapshot() {
+  if (typeof window === 'undefined') return null
+  if (volatileConsent !== null) return volatileConsent
   try {
-    return sanitizeCookieConsentState(JSON.parse(raw))
+    return window.localStorage.getItem(cookieConsentStorageKey)
+  } catch {
+    return null
+  }
+}
+
+export function readCookieConsentState(): CookieConsentState | null {
+  const raw = getCookieConsentSnapshot()
+  try {
+    return raw ? sanitizeCookieConsentState(JSON.parse(raw)) : null
   } catch {
     return null
   }
 }
 
 export function writeCookieConsentState(state: CookieConsentState) {
-  if (typeof window === 'undefined') {
-    return
+  if (typeof window === 'undefined') return
+  const raw = JSON.stringify(state)
+  try {
+    window.localStorage.setItem(cookieConsentStorageKey, raw)
+    if (window.localStorage.getItem(cookieConsentStorageKey) !== raw) throw new Error()
+    volatileConsent = null
+  } catch {
+    volatileConsent = raw
+    try {
+      // Remove any previous approval if persistence failed during revocation.
+      window.localStorage.removeItem(cookieConsentStorageKey)
+    } catch {
+      // Storage itself may be blocked.
+    }
   }
-
-  window.localStorage.setItem(cookieConsentStorageKey, JSON.stringify(state))
   window.dispatchEvent(new CustomEvent(cookieConsentChangeEvent, { detail: state }))
+  return volatileConsent === null
 }
 
-export function hasCookieConsent(category: Exclude<CookieConsentCategory, 'essential'>, state?: CookieConsentState | null) {
+export function hasCookieConsent(
+  category: Exclude<CookieConsentCategory, 'essential'>,
+  state?: CookieConsentState | null,
+) {
   const source = state ?? readCookieConsentState()
   if (!source) {
     return false

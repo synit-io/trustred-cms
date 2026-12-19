@@ -5,7 +5,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import {
   cookieConsentChangeEvent,
   cookieConsentOpenManagerEvent,
-  cookieConsentStorageKey,
+  getCookieConsentSnapshot,
   sanitizeCookieConsentState,
 } from '@/lib/trustred/cookie-consent'
 import { buildYouTubeNoCookieEmbedUrl, parseYouTubeVideoId } from '@/lib/trustred/youtube'
@@ -13,14 +13,6 @@ import { buildYouTubeNoCookieEmbedUrl, parseYouTubeVideoId } from '@/lib/trustre
 type Props = {
   title: string
   videoIdOrUrl: string
-}
-
-function getCookieConsentSnapshot() {
-  if (typeof window === 'undefined') {
-    return null
-  }
-
-  return window.localStorage.getItem(cookieConsentStorageKey)
 }
 
 function subscribeToCookieConsentChanges(onStoreChange: () => void) {
@@ -68,7 +60,7 @@ export function YouTubeConsentEmbed({ title, videoIdOrUrl }: Props) {
     return (
       <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-6">
         <p className="ff-kicker">Externer Inhalt</p>
-        <h3 className="text-xl">YouTube-Video ist datenschutzgeschuetzt blockiert</h3>
+        <h3 className="text-xl [overflow-wrap:anywhere]">YouTube-Video ist blockiert</h3>
         <p className="mt-3 text-sm leading-7 text-neutral-700">
           Das Video wird erst geladen, wenn du unter Cookie-Einstellungen externe Medien erlaubst.
         </p>

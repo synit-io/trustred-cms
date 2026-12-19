@@ -124,13 +124,16 @@
   }
 
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: none;
+    /* Keep a visible ring when component shadows override the base shadow. */
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
     box-shadow:
       0 0 0 2px #fff,
       0 0 0 4px var(--color-focus-ring);
   }
 
   .ff-inverse :where(a, button, [tabindex]):focus-visible {
+    outline-color: #93c5fd;
     box-shadow:
       0 0 0 2px var(--color-surface-inverse),
       0 0 0 4px #93c5fd;
@@ -582,6 +585,12 @@
 
   .ff-cookie-modal__backdrop {
     @apply absolute inset-0 bg-neutral-900/50;
+  }
+
+  .ff-cookie-modal__panel, .ff-cookie-banner {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
   }
 
   .ff-cookie-modal__panel {

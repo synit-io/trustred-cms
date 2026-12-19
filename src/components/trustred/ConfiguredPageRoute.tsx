@@ -4,6 +4,7 @@ import { getPageBySlug, getSiteSettings } from '@/lib/trustred/cms'
 import { getCurrentTimestamp } from '@/lib/trustred/time'
 
 type Props = {
+  archiveQuery?: import('@/lib/trustred/archive').ArchiveQuery
   archivePage?: number
   faqOpenId?: string | null
   pageSlug: string | string[]
@@ -12,6 +13,7 @@ type Props = {
 }
 
 export async function ConfiguredPageRoute({
+  archiveQuery,
   archivePage,
   pageSlug,
   pathname,
@@ -32,6 +34,7 @@ export async function ConfiguredPageRoute({
   return (
     <SiteShell pathname={pathname} settings={settings}>
       <PageRenderer
+        archiveQuery={archiveQuery}
         archivePage={archivePage}
         currentTimestamp={getCurrentTimestamp()}
         faqOpenId={faqOpenId}
