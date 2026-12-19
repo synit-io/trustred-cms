@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 
 import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 
@@ -179,6 +179,18 @@ export async function createInitialAdmin(
 
 function verifySetupToken(providedToken: string) {
   const configuredToken = process.env.SETUP_TOKEN?.trim()
+  // The host's startup instructions contain only a verifier for the random browser code.
+  const verifier = process.env.SETUP_TOKEN_SHA256
+  if (verifier !== undefined) {
+    if (configuredToken || !/^[a-f0-9]{64}$/.test(verifier)) {
+      throw new Error('SETUP_TOKEN_SHA256 must be valid and configured alone.')
+    }
+    const digest = createHash('sha256').update(providedToken.trim()).digest()
+    if (!timingSafeEqual(Buffer.from(verifier, 'hex'), digest)) {
+      throw new Error('Setup token is invalid.')
+    }
+    return
+  }
   if (!configuredToken) {
     throw new Error('SETUP_TOKEN must be configured before initial setup.')
   }
