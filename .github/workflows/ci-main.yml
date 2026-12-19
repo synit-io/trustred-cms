@@ -8,13 +8,19 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish only the tested sha-<commit> candidate'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-main-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-main-${{ github.ref }}-${{ inputs.publish && 'release' || 'checks' }}
+  cancel-in-progress: ${{ !inputs.publish }}
 
 jobs:
   check:
@@ -91,7 +97,7 @@ jobs:
         run: npm run test:e2e
 
   docker:
-    name: Build Docker image
+    name: Build and smoke-test Docker image
     runs-on: ubuntu-latest
     needs: e2e
     timeout-minutes: 25
@@ -106,3 +112,52 @@ jobs:
 
       - name: Build image
         run: docker build -t synitio/trustred-cms:candidate .
+
+      - name: Verify isolated startup, recovery and Courses worker
+        run: |
+          docker run --rm -i --network none --no-healthcheck \
+            -e DATABASE_URL=file:./data/worker-smoke.db \
+            -e PAYLOAD_SECRET=synthetic-fixture-only-for-isolated-worker \
+            -e TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000 -e SETUP_TOKEN=isolated-test-only \
+            synitio/trustred-cms:candidate \
+            node --input-type=module-typescript < tests/docker/course-worker.ts
+
+      - name: Rehearse offline import and reconciliation
+        run: |
+          CANDIDATE_IMAGE=$(docker image inspect --format '{{.Id}}' synitio/trustred-cms:candidate)
+          export CANDIDATE_IMAGE
+          bash tests/docker/course-transfer.sh
+
+      - name: Verify release reference
+        id: release
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main || "$PUBLISH" != true ]]; then
+            exit 0
+          fi
+          # Refuse stale dispatches and reruns that would move latest backwards.
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || exit 1
+          main=$(git ls-remote --exit-code origin refs/heads/main)
+          [[ "${main%%[[:space:]]*}" == "$GITHUB_SHA" ]] || exit 1
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Docker Hub
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.release.outputs.publish == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push the tested candidate
+        if: steps.release.outputs.publish == 'true'
+        run: bash .github/rolling-release.sh candidate
+      - name: Retain candidate manifest
+        if: steps.release.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate.json
+          if-no-files-found: error
