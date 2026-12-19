@@ -1,12 +1,17 @@
 {
   "name": "trustred-cms",
-  "version": "1.0.0",
   "description": "Self-hostable CMS for fire departments, aid organizations, and civil protection teams",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
     "audit:dependencies": "node ./scripts/audit-dependencies.mjs",
     "build": "cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=8000\" next build",
+    "courses:demo": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/course-demo.ts",
+    "courses:health": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/course-health.ts",
+    "courses:import": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/import-courses.ts",
+    "courses:retire-input": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/retire-course-input.ts",
+    "courses:verify": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/verify-courses.ts",
+    "courses:worker": "cross-env NODE_OPTIONS=\"--no-deprecation\" node --import=tsx/esm ./scripts/course-worker.ts",
     "docker:build": "docker build -t trustred-cms:latest .",
     "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
     "devsafe": "cross-env-shell NODE_OPTIONS=--no-deprecation \"rm -rf .next && next dev\"",

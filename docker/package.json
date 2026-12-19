@@ -1,10 +1,14 @@
 {
   "name": "trustred-cms",
-  "version": "1.0.0",
   "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "courses:health": "node ./scripts/course-health.js",
+    "courses:import": "node ./scripts/import-courses.js",
+    "courses:retire-input": "node ./scripts/retire-course-input.js",
+    "courses:verify": "node ./scripts/verify-courses.js",
+    "courses:worker": "node ./scripts/course-worker.js",
     "migrate": "NODE_OPTIONS=--no-deprecation node ./scripts/run-migrations.js",
     "seed": "NODE_OPTIONS=--no-deprecation node ./scripts/seed.js",
     "seed:empty": "NODE_OPTIONS=--no-deprecation node ./scripts/seed.js --empty",

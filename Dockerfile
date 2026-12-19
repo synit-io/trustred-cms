@@ -1,8 +1,7 @@
-FROM node:26.13.1-alpine AS base
+FROM node:26.15.1-bookworm-slim AS base
 
 FROM base AS deps
 WORKDIR /app
-RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 RUN npm ci --strict-peer-deps --engine-strict --strict-allow-scripts
 
@@ -12,13 +11,15 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN mkdir -p /app/data /app/media /app/public
 RUN PAYLOAD_SECRET=trustred-build-only-secret TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000 npm run build
-RUN npx esbuild scripts/seed.ts scripts/run-migrations.ts \
+RUN npx esbuild scripts/seed.ts scripts/run-migrations.ts scripts/course-worker.ts \
+  scripts/course-health.ts scripts/import-courses.ts scripts/verify-courses.ts scripts/retire-course-input.ts \
   --bundle \
   --platform=node \
   --format=esm \
   --target=node26 \
   --banner:js="import { createRequire as __trustredCreateRequire } from 'node:module';const require = __trustredCreateRequire(import.meta.url);" \
   --outdir=/app/dist/scripts \
+  --external:node:sqlite \
   --external:dotenv \
   --external:sharp \
   --external:@libsql/client
@@ -44,8 +45,8 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV DATABASE_URL=file:./data/trustred-cms.db
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+RUN groupadd --system --gid 1001 nodejs
+RUN useradd --system --uid 1001 --gid nodejs --create-home nextjs
 RUN mkdir -p /app/data /app/public
 
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

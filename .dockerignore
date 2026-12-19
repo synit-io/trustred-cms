@@ -17,3 +17,12 @@ AGENTS.md
 CHANGELOG.md
 WORK.md
 README.md
+
+# Never include runtime uploads, SQLite files or migration snapshots in the build.
+media/
+**/*.sqlite*
+**/*.db*
+**/*.jsonl
+**/*.ndjson
+test-results/
+playwright-report/

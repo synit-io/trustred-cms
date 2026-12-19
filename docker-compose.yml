@@ -1,13 +1,12 @@
-version: '3.9'
-
 services:
   trustred:
+    image: ${COMPOSE_PROJECT_NAME:-trustred-cms}-trustred
     build:
       context: .
       dockerfile: Dockerfile
     env_file:
       - .env
-    environment:
+    environment: &cms-environment
       DATABASE_URL: ${DATABASE_URL:-file:./data/trustred-cms.db}
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:?Set PAYLOAD_SECRET}
       SETUP_TOKEN: ${SETUP_TOKEN:?Set SETUP_TOKEN}
@@ -23,6 +22,29 @@ services:
       - trustred-media:/app/media
     restart: unless-stopped
     stop_grace_period: 30s
+
+  course-worker:
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME:-trustred-cms}-trustred
+    depends_on:
+      trustred:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      <<: *cms-environment
+      TRUSTRED_RUN_MIGRATIONS: 'false'
+    command: ['node', 'scripts/course-worker.js']
+    volumes:
+      - trustred-data:/app/data
+    healthcheck:
+      test: ['CMD', 'node', 'scripts/course-health.js']
+      interval: 60s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+    restart: unless-stopped
+    stop_grace_period: 90s
 
 volumes:
   trustred-data:
