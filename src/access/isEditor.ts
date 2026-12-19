@@ -1,6 +1,3 @@
-import type { Access } from 'payload'
+import { hasRole, trustredRoles } from '@/access/hasRole'
 
-import { trustredRoles } from '@/access/hasRole'
-
-export const isEditor: Access = ({ req: { user } }) =>
-  Boolean(user?.roles?.some((role) => trustredRoles.anyEditorial.includes(role)))
+export const isEditor = hasRole(trustredRoles.anyEditorial)

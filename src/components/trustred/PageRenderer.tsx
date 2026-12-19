@@ -1,3 +1,4 @@
+import type { PageCoursesBlock } from '@/payload-types'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { Media } from '@/payload-types'
@@ -66,9 +67,7 @@ type Props = {
   submittedForm?: string | null
 }
 
-type PageBlock = Record<string, unknown> & {
-  blockType?: string
-}
+type PageBlock = PageCoursesBlock | (Record<string, unknown> & { blockType?: string })
 
 type HeroBlockData = {
   blockType: 'hero'

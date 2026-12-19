@@ -1,10 +1,28 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, NumberFieldSingleValidation } from 'payload'
 
 import { demoSeedMarker } from '@/fields/demoSeedMarker'
 
-import { hasRole, trustredRoles } from '@/access/hasRole'
+import { hasRole, requestHasRole, trustredRoles } from '@/access/hasRole'
 import { publicEventReadAccess } from '@/access/publicReadAccess'
+import { getCourseMode } from '@/lib/trustred/courses/settings'
 import { slugField } from '@/fields/slug'
+
+const validateCourse: NumberFieldSingleValidation = async (value, { req, previousValue }) => {
+  if (value == null || value === previousValue) return true
+  const invalid = 'Bitte einen veröffentlichten Kurs auswählen.'
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) return invalid
+  if ((await getCourseMode(req.payload, req)) === 'disabled') return invalid
+  const course = await req.payload.findByID({
+    collection: 'courses',
+    id: value,
+    depth: 0,
+    req,
+    overrideAccess: true,
+    disableErrors: true,
+    select: { status: true },
+  })
+  return course?.status === 'active' || invalid
+}
 
 export const Events: CollectionConfig = {
   slug: 'events',
@@ -81,6 +99,16 @@ export const Events: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
     },
-      demoSeedMarker,
+    {
+      // A Payload relationship makes GraphQL resolve the private courses type
+      // even with hidden: true. Store its validated foreign key without population.
+      name: 'courseId',
+      type: 'number',
+      index: true,
+      admin: { hidden: true },
+      access: { read: ({ req }) => requestHasRole(req, trustredRoles.operations) },
+      validate: validateCourse,
+    },
+    demoSeedMarker,
   ],
 }

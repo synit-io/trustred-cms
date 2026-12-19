@@ -1,8 +1,8 @@
+import { isCourseDemo } from './courses/demo'
 import nodemailer, { type Transporter } from 'nodemailer'
 import type { EmailAdapter, Payload } from 'payload'
 
 import type { SiteSetting } from '@/payload-types'
-import { queueDeferredEmail } from '@/lib/trustred/deferred-email'
 import { decryptSMTPPassword } from '@/lib/trustred/smtp-credentials'
 
 type RuntimeSMTPSettings = {
@@ -84,6 +84,10 @@ function getTransport(settings: RuntimeSMTPSettings) {
 
   const transporter = nodemailer.createTransport({
     host: settings.host,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
+    dnsTimeout: 10_000,
     port: settings.port,
     secure: settings.secure,
     ...(settings.username || settings.password
@@ -178,12 +182,7 @@ export const runtimeSMTPAdapter: EmailAdapter = ({ payload }) => ({
   },
   name: 'trustred-runtime-smtp',
   async sendEmail(message) {
-    const send = () => deliver(message, payload)
-
-    if (queueDeferredEmail(send)) {
-      return { deferred: true }
-    }
-
-    return send()
+    if (isCourseDemo()) return { skipped: true }
+    return deliver(message, payload)
   },
 })

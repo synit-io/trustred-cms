@@ -6,7 +6,7 @@ import { createLocalReq, type Payload } from 'payload'
 
 import { getPayloadClient } from '@/lib/trustred/cms'
 import { hasKnownClientAddress, resolveClientAddress } from '@/lib/trustred/client-address'
-import { withDeferredEmails } from '@/lib/trustred/deferred-email'
+import { drainFormMail,persistNotifications } from '@/lib/trustred/deferred-email'
 import { consumeRateLimit } from '@/lib/trustred/rate-limit'
 import { createLexicalTextContent, readLexicalText } from '@/lib/trustred/lexical'
 import type { Form } from '@/payload-types'
@@ -249,30 +249,17 @@ export async function submitPublicForm(key: PublicFormKey, formData: FormData) {
   return submitConfiguredForm({ key, kind: 'preset' }, formData)
 }
 
-export async function getRenderablePublicForm(reference: PublicFormReference) {
-  if (reference.kind === 'preset') {
-    const form = await getPublicForm(reference.key)
-    const config = getPublicFormConfig(reference.key)
-
-    return {
-      description: config.description,
-      form,
-      successMessage: config.successMessage,
-    }
-  }
-
-  const form = await getPublicFormByID(reference.id)
-  if (!form) {
-    return null
-  }
-
+export function renderableFormCopy(form?: Pick<Form,'confirmationMessage'>, preset?: Pick<PublicFormConfig,'description'|'successMessage'>) {
   return {
-    description: undefined,
-    form,
-    successMessage:
-      readConfirmationMessage(form) ||
-      'Danke für deine Nachricht. Wir haben die Übermittlung erhalten.',
+    description:preset?.description,
+    successMessage: readLexicalText(form?.confirmationMessage) || preset?.successMessage || 'Danke für deine Nachricht. Wir haben die Übermittlung erhalten.',
   }
+}
+
+export async function getRenderablePublicForm(reference: PublicFormReference) {
+  const form=reference.kind==='preset'?await getPublicForm(reference.key):await getPublicFormByID(reference.id)
+  if(!form)return null
+  return {form,...renderableFormCopy(form,reference.kind==='preset'?getPublicFormConfig(reference.key):undefined)}
 }
 
 export async function submitConfiguredForm(reference: PublicFormReference, formData: FormData) {
@@ -337,7 +324,7 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
 
     // The plugin sends the notification e-mails in an afterChange hook, which runs
     // while this transaction is open. Defer them until the write has committed.
-    const deferred = await withDeferredEmails(() =>
+    const submission = await persistNotifications(req, () =>
       payload.create({
         collection: 'form-submissions',
         data: {
@@ -353,10 +340,10 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
     await payload.db.commitTransaction(transactionID)
 
     try {
-      await deferred.deliver()
-    } catch (error) {
+      await drainFormMail(payload,submission,10)
+    } catch {
       // The submission is stored already; losing the notification must not fail it.
-      payload.logger.error({ err: error }, 'Form notification e-mail could not be sent')
+      payload.logger.error('Form delivery pending. Check worker status.')
     }
   } catch (error) {
     await payload.db.rollbackTransaction(transactionID)
@@ -366,9 +353,6 @@ export async function submitConfiguredForm(reference: PublicFormReference, formD
   return form
 }
 
-function readConfirmationMessage(form: Form) {
-  return readLexicalText(form.confirmationMessage)
-}
 
 export function validatePublicFormSubmission(
   fields: NonNullable<Form['fields']>,

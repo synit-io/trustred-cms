@@ -18,7 +18,7 @@ export const trustredRoles = {
 
 export type TrustredRole = NonNullable<User['roles']>[number]
 
-export function userHasRole(user: User | null | undefined, roles: readonly TrustredRole[]) {
+export function userHasRole(user: Pick<User, 'roles'> | null | undefined, roles: readonly TrustredRole[]) {
   return Boolean(user?.roles?.some((role) => roles.includes(role)))
 }
 

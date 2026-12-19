@@ -664,6 +664,28 @@ async function parsePageLayout(
       continue
     }
 
+    if (blockType === 'courses') {
+      const selection = String(formData.get(`${prefix}.selection`) ?? 'upcoming') as
+        'upcoming' | 'manual'
+      blocks.push({
+        block: {
+          blockName,
+          blockType,
+          headline: String(formData.get(`${prefix}.headline`) ?? '').trim(),
+          id,
+          intro: toOptionalString(formData.get(`${prefix}.intro`)),
+          limit: parseNumber(formData.get(`${prefix}.limit`), 3) ?? 3,
+          selection,
+          courseIds:
+            selection === 'manual' ? toOptionalString(formData.get(`${prefix}.courseIds`)) : null,
+          showAvailability: toBoolean(formData.get(`${prefix}.showAvailability`)),
+          showCatalogueLink: toBoolean(formData.get(`${prefix}.showCatalogueLink`)),
+        },
+        position,
+      })
+      continue
+    }
+
     if (blockType === 'feed') {
       blocks.push({
         block: {

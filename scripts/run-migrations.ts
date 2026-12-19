@@ -29,7 +29,7 @@ async function hasUsersTable() {
   }
 }
 
-async function removeDevMigrationMarker() {
+async function prepareMigrationTracking() {
   const client = createClient({
     url: process.env.DATABASE_URL || `file:${path.resolve(process.cwd(), 'data/trustred.sqlite')}`,
   })
@@ -41,6 +41,21 @@ async function removeDevMigrationMarker() {
     })
 
     if (migrationTable.rows.length === 0) {
+      // Existing pre-tracking installations skip the baseline that normally creates this table.
+      await client.batch(
+        [
+          `CREATE TABLE IF NOT EXISTS payload_migrations (
+          id integer PRIMARY KEY NOT NULL,
+          name text,
+          batch numeric,
+          updated_at text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+          created_at text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
+        )`,
+          'CREATE INDEX IF NOT EXISTS payload_migrations_updated_at_idx ON payload_migrations (updated_at)',
+          'CREATE INDEX IF NOT EXISTS payload_migrations_created_at_idx ON payload_migrations (created_at)',
+        ],
+        'write',
+      )
       return
     }
 
@@ -63,7 +78,9 @@ async function initializeFreshSchema() {
   delete process.env.PAYLOAD_MIGRATING
 
   try {
-    await getPayload({ config })
+    const payload = await getPayload({ config })
+    payload.db.client.close()
+    await payload.destroy()
     console.log('Fresh SQLite schema initialized.')
   } finally {
     if (previousNodeEnv === undefined) {
@@ -126,11 +143,17 @@ async function main() {
     : migrations
 
   if (existingSchema) {
-    await removeDevMigrationMarker()
+    await prepareMigrationTracking()
   }
 
   const payload = await getPayload({ config })
-  await payload.db.migrate({ migrations: applicableMigrations })
+  try {
+    await payload.db.migrate({ migrations: applicableMigrations })
+  } finally {
+    // Payload clears the Drizzle schema but leaves the native SQLite client open.
+    payload.db.client.close()
+    await payload.destroy()
+  }
   console.log('Migrations completed.')
 }
 

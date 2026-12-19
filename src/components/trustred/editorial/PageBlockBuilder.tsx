@@ -2,9 +2,12 @@
 
 import type { KeyboardEvent } from 'react'
 import Link from 'next/link'
+import { FormCopyPreview } from './FormCopyPreview'
+import { RelationshipField } from './RelationshipField'
 import { useMemo, useState } from 'react'
 
 import { MediaSelectField } from '@/components/trustred/editorial/MediaSelectField'
+import { parseCourseSelection } from '@/lib/trustred/course-selection'
 import { defaultHomePage } from '@/lib/trustred/defaults'
 import { getBlockValidationIssues } from '@/lib/trustred/page-block-validation'
 import {
@@ -24,6 +27,7 @@ import { parseYouTubeVideoId } from '@/lib/trustred/youtube'
 import type { Media, Page } from '@/payload-types'
 
 type Props = {
+  courseOptions?: Array<{ id: number; label: string }> | null
   equipmentOptions?: Array<{
     id: number
     label: string
@@ -46,7 +50,7 @@ type Props = {
 
 type WarningPresetOption = WarningPresetDefinition
 
-const blockPalette = (Object.keys(pageBlockRegistry) as PageBlockType[]).map((type) => ({
+const allBlocks = (Object.keys(pageBlockRegistry) as PageBlockType[]).map((type) => ({
   description: pageBlockRegistry[type].description,
   label: pageBlockRegistry[type].label,
   type,
@@ -135,13 +139,30 @@ function applyWarningPresetSelection(
 }
 
 export function PageBlockBuilder({
+  courseOptions = null,
   equipmentOptions = [],
   formOptions = [],
   initialLayout,
   mediaOptions = [],
   warningPresets = [],
 }: Props) {
-  const [blocks, setBlocks] = useState<Page['layout']>(() => structuredClone(initialLayout))
+  const blockPalette = allBlocks.filter(({ type }) => type !== 'courses' || courseOptions)
+  const [blocks, setBlocks] = useState<Page['layout']>(() =>
+    initialLayout.map((block, i) => ({ ...block, id: block.id ?? 'pending-initial-' + i })),
+  )
+  const [pending, setPending] = useState<string[]>([])
+  function confirmRemoval(next: Page['layout']) {
+    const remaining = pending.filter((id) =>
+      next.some((block) => block.blockType === 'hero' && block.id === id),
+    )
+    if (remaining.length === pending.length) return true
+    if (
+      !window.confirm('Ausgewählte Hero-Dateien und zugehörige Texte gehen verloren. Fortfahren?')
+    )
+      return false
+    setPending(remaining)
+    return true
+  }
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
@@ -186,6 +207,10 @@ export function PageBlockBuilder({
   }
 
   function commitBlocks(next: Page['layout'], nextSelectedIndex?: number) {
+    if (!confirmRemoval(next)) return
+    next = next.map((block) =>
+      block.id ? block : { ...block, id: 'pending-' + crypto.randomUUID() },
+    )
     pushHistory(blocks)
     setBlocks(next)
     setSelectedIndex(() => {
@@ -289,6 +314,7 @@ export function PageBlockBuilder({
   function undo() {
     if (!canUndo) return
     const previous = past[past.length - 1]
+    if (!confirmRemoval(previous)) return
     setPast((existing) => existing.slice(0, -1))
     setFuture((existing) => [structuredClone(blocks), ...existing])
     setBlocks(previous)
@@ -298,6 +324,7 @@ export function PageBlockBuilder({
   function redo() {
     if (!canRedo) return
     const next = future[0]
+    if (!confirmRemoval(next)) return
     setFuture((existing) => existing.slice(1))
     setPast((existing) => [...existing.slice(-(historyLimit - 1)), structuredClone(blocks)])
     setBlocks(next)
@@ -404,7 +431,10 @@ export function PageBlockBuilder({
             </div>
           ) : (
             <div className="grid gap-3">
-              <InsertBlockMenu onInsert={(type) => insertBlock(0, type)} />
+              <InsertBlockMenu
+                blockPalette={blockPalette}
+                onInsert={(type) => insertBlock(0, type)}
+              />
               {blocks.map((block, index) => {
                 const isSelected = index === safeSelectedIndex
                 const validationIssues = getBlockValidationIssues(block, normalizedWarningPresets)
@@ -516,7 +546,10 @@ export function PageBlockBuilder({
                         </div>
                       </div>
                     </div>
-                    <InsertBlockMenu onInsert={(type) => insertBlock(index + 1, type)} />
+                    <InsertBlockMenu
+                      blockPalette={blockPalette}
+                      onInsert={(type) => insertBlock(index + 1, type)}
+                    />
                   </div>
                 )
               })}
@@ -584,8 +617,51 @@ export function PageBlockBuilder({
               </div>
               <ValidationPanel block={selectedBlock} warningPresets={normalizedWarningPresets} />
               <div className="mt-4">
+                {blocks.map(
+                  (block, i) =>
+                    block.blockType === 'hero' && (
+                      <div
+                        key={block.id}
+                        hidden={i !== safeSelectedIndex}
+                        onChange={() =>
+                          setPending((ids) =>
+                            ids.includes(String(block.id)) ? ids : [...ids, String(block.id)],
+                          )
+                        }
+                      >
+                        <label>
+                          Neues Hero-Bild hochladen
+                          <input
+                            className="ff-input"
+                            type="file"
+                            accept="image/*"
+                            name={`layout.${i}.heroImageUpload`}
+                          />
+                        </label>
+                        <label>
+                          Alt-Text
+                          <input className="ff-input" name={`layout.${i}.heroImageUploadAlt`} />
+                        </label>
+                        <label>
+                          Caption
+                          <textarea
+                            className="ff-input"
+                            name={`layout.${i}.heroImageUploadCaption`}
+                          />
+                        </label>
+                        {pending.includes(String(block.id)) && (
+                          <p role="status">
+                            Ungespeicherte Eingaben. Eine gewählte Datei ersetzt das Mediathek-Bild
+                            beim Speichern.
+                          </p>
+                        )}
+                      </div>
+                    ),
+                )}
                 <InspectorFields
+                  key={selectedBlock.id}
                   block={selectedBlock}
+                  courseOptions={courseOptions}
                   equipmentOptions={equipmentOptions}
                   formOptions={formOptions}
                   index={safeSelectedIndex}
@@ -600,7 +676,7 @@ export function PageBlockBuilder({
                   {renderBlockPreview(
                     selectedBlock,
                     normalizedWarningPresets,
-                    formOptions,
+                    courseOptions,
                     equipmentOptions,
                   )}
                 </div>
@@ -674,7 +750,13 @@ function HiddenBuilderInputs({ blocks }: { blocks: Page['layout'] }) {
   )
 }
 
-function InsertBlockMenu({ onInsert }: { onInsert: (type: PageBlockType) => void }) {
+function InsertBlockMenu({
+  blockPalette,
+  onInsert,
+}: {
+  blockPalette: typeof allBlocks
+  onInsert: (type: PageBlockType) => void
+}) {
   return (
     <details className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50/80 p-3">
       <summary className="cursor-pointer text-sm font-semibold text-neutral-700">
@@ -708,7 +790,11 @@ function BlockHiddenInputs({ block, index }: { block: PageLayoutBlock; index: nu
         type="hidden"
         value={String(block.blockName ?? '')}
       />
-      <input name={`layout.${index}.id`} type="hidden" value={String(block.id ?? '')} />
+      <input
+        name={`layout.${index}.id`}
+        type="hidden"
+        value={block.id?.startsWith('pending-') ? '' : String(block.id ?? '')}
+      />
       <input name={`layout.${index}.position`} type="hidden" value={index + 1} />
 
       {block.blockType === 'hero' ? (
@@ -801,6 +887,20 @@ function BlockHiddenInputs({ block, index }: { block: PageLayoutBlock; index: nu
             />
           ))}
         </>
+      ) : null}
+
+      {block.blockType === 'courses' ? (
+        <FragmentInputs
+          entries={[
+            [`layout.${index}.headline`, block.headline],
+            [`layout.${index}.intro`, block.intro ?? ''],
+            [`layout.${index}.limit`, String(block.limit)],
+            [`layout.${index}.selection`, block.selection],
+            [`layout.${index}.courseIds`, block.courseIds ?? ''],
+            [`layout.${index}.showAvailability`, block.showAvailability === false ? '' : 'on'],
+            [`layout.${index}.showCatalogueLink`, block.showCatalogueLink === false ? '' : 'on'],
+          ]}
+        />
       ) : null}
 
       {block.blockType === 'feed' ? (
@@ -960,6 +1060,7 @@ function FragmentInputs({ entries }: { entries: Array<[string, string]> }) {
 
 function InspectorFields({
   block,
+  courseOptions,
   equipmentOptions,
   formOptions,
   index,
@@ -968,6 +1069,7 @@ function InspectorFields({
   warningPresets,
 }: {
   block: PageLayoutBlock
+  courseOptions: Props['courseOptions']
   equipmentOptions: NonNullable<Props['equipmentOptions']>
   formOptions: NonNullable<Props['formOptions']>
   index: number
@@ -1046,12 +1148,6 @@ function InspectorFields({
           hint="Hero-Bilder wirken auf öffentlichen Seiten am stärksten, wenn sie bereits in der Mediathek sauber kategorisiert sind."
           label="Hero-Bild"
           options={mediaOptions}
-          uploadFields={{
-            altName: `layout.${index}.heroImageUploadAlt`,
-            captionName: `layout.${index}.heroImageUploadCaption`,
-            fileName: `layout.${index}.heroImageUpload`,
-            label: 'Oder neues Hero-Bild hochladen',
-          }}
           value={String(toRelationId(block.heroImage) ?? '')}
           onChange={(value) =>
             updateBlock(index, (current) => ({
@@ -1377,6 +1473,88 @@ function InspectorFields({
         >
           Link hinzufuegen
         </button>
+      </div>
+    )
+  }
+
+  if (block.blockType === 'courses') {
+    if (!courseOptions) return <p>Das Kursmodul ist deaktiviert. Die Auswahl bleibt gespeichert.</p>
+    const patch = (data: Partial<typeof block>) => updateBlock(index, () => ({ ...block, ...data }))
+    const ids = parseCourseSelection(block.courseIds)
+    return (
+      <div className="ff-form-grid">
+        {blockNameField}
+        <Field
+          label="Headline"
+          value={block.headline}
+          onChange={(headline) => patch({ headline })}
+        />
+        <Area
+          label="Intro"
+          rows={3}
+          value={block.intro ?? ''}
+          onChange={(intro) => patch({ intro })}
+        />
+        <Field
+          label="Anzahl"
+          type="number"
+          value={String(block.limit)}
+          onChange={(value) => patch({ limit: clampNumber(value, 1, 12, 3) })}
+        />
+        <SelectField
+          label="Kursauswahl"
+          value={block.selection}
+          options={[
+            { label: 'Nächste Kurse', value: 'upcoming' },
+            { label: 'Manuelle Auswahl', value: 'manual' },
+          ]}
+          onChange={(value) => patch({ selection: value === 'manual' ? 'manual' : 'upcoming' })}
+        />
+        {block.selection === 'manual' ? (
+          <div className="grid gap-3">
+            <ol>
+              {ids.map((id) => (
+                <li className="flex items-center justify-between gap-2" key={id}>
+                  {courseOptions.find((item) => item.id === id)?.label ?? 'Nicht mehr verfügbar'}
+                  <button
+                    type="button"
+                    className="ff-btn-ghost"
+                    onClick={() =>
+                      patch({ courseIds: ids.filter((entry) => entry !== id).join(',') })
+                    }
+                  >
+                    Entfernen
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {ids.length < 12 ? (
+              <SelectField
+                label="Kurs hinzufügen"
+                value=""
+                options={[
+                  { label: 'Bitte wählen', value: '' },
+                  ...courseOptions
+                    .filter((item) => !ids.includes(item.id))
+                    .map(({ id, label }) => ({ label, value: String(id) })),
+                ]}
+                onChange={(value) => {
+                  if (value) patch({ courseIds: [...ids, value].join(',') })
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        <CheckboxField
+          label="Verfügbarkeit anzeigen"
+          checked={block.showAvailability !== false}
+          onChange={(showAvailability) => patch({ showAvailability })}
+        />
+        <CheckboxField
+          label="Link zum Kurskatalog anzeigen"
+          checked={block.showCatalogueLink !== false}
+          onChange={(showCatalogueLink) => patch({ showCatalogueLink })}
+        />
       </div>
     )
   }
@@ -1878,7 +2056,8 @@ function InspectorFields({
         />
         {block.formMode === 'custom' ? (
           <>
-            <SelectField
+            <RelationshipField
+              collection="forms"
               label="Custom Form"
               onChange={(value) =>
                 updateBlock(index, (current) => {
@@ -1963,7 +2142,8 @@ function InspectorFields({
             updateBlock(index, (current) => ({ ...current, intro: value || undefined }))
           }
         />
-        <SelectField
+        <RelationshipField
+          collection="equipment"
           label="Technikprofil"
           onChange={(value) =>
             updateBlock(index, (current) => {
@@ -2026,7 +2206,8 @@ function InspectorFields({
             updateBlock(index, (current) => ({ ...current, intro: value || undefined }))
           }
         />
-        <SelectField
+        <RelationshipField
+          collection="equipment"
           label="Hervorgehobenes Technikprofil"
           onChange={(value) =>
             updateBlock(index, (current) => {
@@ -2976,7 +3157,7 @@ function getPageGuidance(blocks: Page['layout'], warningPresets: WarningPresetOp
 function renderBlockPreview(
   block: PageLayoutBlock,
   warningPresets: WarningPresetOption[],
-  formOptions: NonNullable<Props['formOptions']>,
+  courseOptions: Props['courseOptions'],
   equipmentOptions: NonNullable<Props['equipmentOptions']>,
 ) {
   if (block.blockType === 'hero') {
@@ -3030,6 +3211,28 @@ function renderBlockPreview(
             <p className="mt-1 text-sm text-neutral-600">{link.description}</p>
           </div>
         ))}
+      </div>
+    )
+  }
+
+  if (block.blockType === 'courses') {
+    if (!courseOptions) return <p>Das Kursmodul ist deaktiviert.</p>
+    const visible = (
+      block.selection === 'upcoming'
+        ? courseOptions
+        : parseCourseSelection(block.courseIds).flatMap(
+            (id) => courseOptions.find((item) => item.id === id) ?? [],
+          )
+    ).slice(0, block.limit)
+    if (!visible.length) return <p>Keine passenden Kurse. Der Block bleibt ausgeblendet.</p>
+    return (
+      <div className="grid gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+        <h4 className="text-2xl">{block.headline}</h4>
+        {block.intro ? <p>{block.intro}</p> : null}
+        {visible.map(({ id, label }) => (
+          <p key={id}>{label}</p>
+        ))}
+        {block.showCatalogueLink !== false ? <span>Alle Kurse</span> : null}
       </div>
     )
   }
@@ -3128,21 +3331,22 @@ function renderBlockPreview(
   }
 
   if (block.blockType === 'form') {
-    const customFormTitle =
-      formOptions.find((option) => option.id === toRelationId(block.form))?.title ??
-      'Kein Formular gewählt'
-
+    const source =
+      block.formMode === 'custom'
+        ? (toRelationId(block.form) ?? null)
+        : block.presetKey === 'join'
+          ? 'join'
+          : 'contact'
     return (
       <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
         {block.eyebrow ? <p className="ff-kicker">{block.eyebrow}</p> : null}
         <h4 className="text-xl">{block.headline}</h4>
-        <p className="mt-2 text-sm text-neutral-700">
-          Quelle:{' '}
-          {block.formMode === 'custom' ? customFormTitle : `Preset ${block.presetKey ?? 'contact'}`}
-        </p>
-        {block.intro ? (
-          <p className="mt-3 text-sm leading-7 text-neutral-600">{block.intro}</p>
-        ) : null}
+        <FormCopyPreview
+          key={source}
+          source={source}
+          intro={block.intro}
+          success={block.successMessage}
+        />
       </div>
     )
   }
@@ -3465,22 +3669,42 @@ function SelectField({
   options: Array<{ label: string; value: string }>
   value: string
 }) {
+  const [query, setQuery] = useState('')
+  const visible = options.filter(
+    (option) =>
+      !option.value ||
+      option.value === value ||
+      option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+  )
   return (
-    <label className="grid gap-2 text-sm font-semibold text-neutral-700">
-      {label}
-      <select
-        className="ff-input"
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        value={value}
-      >
-        {options.map((option) => (
-          <option key={`${option.value}-${option.label}`} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div>
+      {options.length > 25 && (
+        <label>
+          {label} suchen
+          <input
+            type="search"
+            className="ff-input"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+      )}
+      <label className="grid gap-2 text-sm font-semibold text-neutral-700">
+        {label}
+        <select
+          className="ff-input"
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          value={value}
+        >
+          {visible.map((option) => (
+            <option key={`${option.value}-${option.label}`} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   )
 }
 

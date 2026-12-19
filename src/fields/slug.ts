@@ -9,12 +9,14 @@ const formatSlug: FieldHook = ({ data, operation, originalDoc, value }) => {
   const fallback =
     operation === 'create'
       ? String(data?.title ?? data?.name ?? data?.label ?? '')
-      : String(data?.title ?? data?.name ?? data?.label ?? originalDoc?.title ?? originalDoc?.name ?? '')
+      : String(
+          data?.title ?? data?.name ?? data?.label ?? originalDoc?.title ?? originalDoc?.name ?? '',
+        )
 
   return toPublicSlug(fallback)
 }
 
-export const slugField = (fieldName = 'slug'): TextField => ({
+export const slugField = (fieldName = 'slug'): TextField & { hasMany?: false } => ({
   name: fieldName,
   type: 'text',
   admin: {

@@ -15,7 +15,7 @@ export function getSiteTimeZone() {
   }
 }
 
-function getDateTimeParts(value: Date, timeZone = getSiteTimeZone()) {
+export function getDateTimeParts(value: Date, timeZone = getSiteTimeZone()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     day: '2-digit',
     hour: '2-digit',

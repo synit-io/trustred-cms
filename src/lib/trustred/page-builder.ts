@@ -1,3 +1,4 @@
+import { parseCourseSelection } from '@/lib/trustred/course-selection'
 import type { Page } from '@/payload-types'
 import { parseYouTubeVideoId } from '@/lib/trustred/youtube'
 
@@ -8,6 +9,10 @@ export const pageBlockRegistry = {
     description:
       'Prominenter CTA-Banner mit Titel, Text und primären Aktionen direkt innerhalb der Seite.',
     label: 'Banner',
+  },
+  courses: {
+    description: 'Nächste Kurse oder eine manuelle Auswahl mit Link zum Kurskatalog.',
+    label: 'Kursliste',
   },
   feed: {
     description: 'Zeigt Inhalte aus News, Terminen, Einsaetzen oder FAQ als dynamischen Abschnitt.',
@@ -101,6 +106,15 @@ export function createDefaultPageBlock(type: PageBlockType = 'hero'): PageLayout
         links: [
           { description: 'Kurze Beschreibung des Ziels.', href: '/kontakt', label: 'Kontakt' },
         ],
+      }
+    case 'courses':
+      return {
+        blockType: 'courses',
+        headline: 'Nächste Kurse',
+        limit: 3,
+        selection: 'upcoming',
+        showAvailability: true,
+        showCatalogueLink: true,
       }
     case 'feed':
       return {
@@ -228,6 +242,13 @@ export function summarizePageBlock(block: PageLayoutBlock) {
   }
   if (block.blockType === 'stats') return `${block.items?.length ?? 0} Kennzahlen`
   if (block.blockType === 'link-grid') return `${block.links?.length ?? 0} Links`
+  if (block.blockType === 'courses') {
+    const source =
+      block.selection === 'manual'
+        ? `${parseCourseSelection(block.courseIds).length} ausgewählt`
+        : 'Automatisch'
+    return `${block.headline} • ${source} • max. ${block.limit} Kurse`
+  }
   if (block.blockType === 'feed') {
     return `${block.headline} • Quelle ${block.source} • ${block.limit} Eintraege`
   }

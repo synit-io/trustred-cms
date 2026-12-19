@@ -1,9 +1,11 @@
-import type { CollectionConfig } from 'payload'
+import { getCourseMode } from '@/lib/trustred/courses/settings'
+import { APIError, type CollectionConfig } from 'payload'
 
 import { hasRole, trustredRoles } from '@/access/hasRole'
 import { publishedPageReadAccess } from '@/access/publicReadAccess'
 import { isSuperAdmin } from '@/access/isSuperAdmin'
 import { BannerBlock } from '@/blocks/BannerBlock'
+import { CoursesBlock } from '@/blocks/CoursesBlock'
 import { FeedBlock } from '@/blocks/FeedBlock'
 import { FormBlock } from '@/blocks/FormBlock'
 import { HeroBlock } from '@/blocks/HeroBlock'
@@ -20,6 +22,15 @@ import { slugField } from '@/fields/slug'
 
 export const Pages: CollectionConfig = {
   slug: 'pages',
+  hooks: {
+    beforeChange: [
+      async ({ data, req }) => {
+        if (data.slug === 'kurse' && (await getCourseMode(req.payload, req)) !== 'disabled')
+          throw new APIError('Der Pfad /kurse ist für das Kursangebot reserviert.', 400)
+        return data
+      },
+    ],
+  },
   admin: {
     defaultColumns: ['title', 'slug', '_status', 'updatedAt'],
     useAsTitle: 'title',
@@ -66,6 +77,7 @@ export const Pages: CollectionConfig = {
         RichTextBlock,
         LinkGridBlock,
         FeedBlock,
+        CoursesBlock,
         WarningsBlock,
         BannerBlock,
         FormBlock,

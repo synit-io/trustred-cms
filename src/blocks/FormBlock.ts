@@ -2,6 +2,8 @@ import type { Block } from 'payload'
 
 export const FormBlock: Block = {
   slug: 'form',
+  // The form builder collection already owns the GraphQL type Form.
+  graphQL: { singularName: 'PageFormBlock' },
   fields: [
     {
       name: 'eyebrow',

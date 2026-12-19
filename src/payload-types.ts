@@ -67,6 +67,7 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'form-deliveries': FormDelivery;
     users: User;
     media: Media;
     pages: Page;
@@ -77,6 +78,16 @@ export interface Config {
     equipment: Equipment;
     faqs: Faq;
     'warning-presets': WarningPreset;
+    courses: Course;
+    'course-reservations': CourseReservation;
+    'course-registrations': CourseRegistration;
+    'course-payments': CoursePayment;
+    'course-confirmations': CourseConfirmation;
+    'course-activity': CourseActivity;
+    'course-email-logs': CourseEmailLog;
+    'course-email-outbox': CourseEmailOutbox;
+    'course-notifications': CourseNotification;
+    'course-rate-limits': CourseRateLimit;
     forms: Form;
     'form-submissions': FormSubmission;
     'payload-kv': PayloadKv;
@@ -86,6 +97,7 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    'form-deliveries': FormDeliveriesSelect<false> | FormDeliveriesSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
@@ -96,6 +108,16 @@ export interface Config {
     equipment: EquipmentSelect<false> | EquipmentSelect<true>;
     faqs: FaqsSelect<false> | FaqsSelect<true>;
     'warning-presets': WarningPresetsSelect<false> | WarningPresetsSelect<true>;
+    courses: CoursesSelect<false> | CoursesSelect<true>;
+    'course-reservations': CourseReservationsSelect<false> | CourseReservationsSelect<true>;
+    'course-registrations': CourseRegistrationsSelect<false> | CourseRegistrationsSelect<true>;
+    'course-payments': CoursePaymentsSelect<false> | CoursePaymentsSelect<true>;
+    'course-confirmations': CourseConfirmationsSelect<false> | CourseConfirmationsSelect<true>;
+    'course-activity': CourseActivitySelect<false> | CourseActivitySelect<true>;
+    'course-email-logs': CourseEmailLogsSelect<false> | CourseEmailLogsSelect<true>;
+    'course-email-outbox': CourseEmailOutboxSelect<false> | CourseEmailOutboxSelect<true>;
+    'course-notifications': CourseNotificationsSelect<false> | CourseNotificationsSelect<true>;
+    'course-rate-limits': CourseRateLimitsSelect<false> | CourseRateLimitsSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -110,10 +132,12 @@ export interface Config {
   globals: {
     'site-settings': SiteSetting;
     'setup-state': SetupState;
+    'course-settings': CourseSettings;
   };
   globalsSelect: {
     'site-settings': SiteSettingsSelect<false> | SiteSettingsSelect<true>;
     'setup-state': SetupStateSelect<false> | SetupStateSelect<true>;
+    'course-settings': CourseSettingsSelect<false> | CourseSettingsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -145,6 +169,38 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-deliveries".
+ */
+export interface FormDelivery {
+  id: number;
+  submission: number;
+  recipient: string;
+  message?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  status: 'queued' | 'sending' | 'delivered' | 'failed' | 'skipped' | 'uncertain';
+  attempt: number;
+  due?: string | null;
+  audit?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */
 export interface User {
@@ -153,7 +209,17 @@ export interface User {
   /**
    * Support darf Inhalte, Medien und Einsätze bearbeiten, aber keine Einstellungen, Benutzer oder Warn-Presets ändern.
    */
-  roles: ('super-admin' | 'organization-admin' | 'editor' | 'operations' | 'support')[];
+  roles: (
+    | 'course-viewer'
+    | 'course-approver'
+    | 'course-admin'
+    | 'course-inactive'
+    | 'super-admin'
+    | 'organization-admin'
+    | 'editor'
+    | 'operations'
+    | 'support'
+  )[];
   department?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -294,6 +360,7 @@ export interface Page {
         blockName?: string | null;
         blockType: 'feed';
       }
+    | PageCoursesBlock
     | {
         eyebrow?: string | null;
         headline: string;
@@ -421,6 +488,25 @@ export interface Page {
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "PageCoursesBlock".
+ */
+export interface PageCoursesBlock {
+  headline: string;
+  intro?: string | null;
+  limit: number;
+  selection: 'upcoming' | 'manual';
+  /**
+   * Bis zu zwölf Kurs-IDs, durch Kommas getrennt.
+   */
+  courseIds?: string | null;
+  showAvailability?: boolean | null;
+  showCatalogueLink?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'courses';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -685,6 +771,7 @@ export interface Event {
   featuredImage?: (number | null) | Media;
   showImagePlaceholder?: boolean | null;
   registrationEnabled?: boolean | null;
+  courseId?: number | null;
   demoSeedId?: string | null;
   meta?: {
     title?: string | null;
@@ -789,6 +876,317 @@ export interface WarningPreset {
   sourceUrl?: string | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "courses".
+ */
+export interface Course {
+  id: number;
+  title: string;
+  slug: string;
+  description: string;
+  location: string;
+  startsAt: string;
+  endsAt: string;
+  registrationOpensAt?: string | null;
+  registrationClosesAt?: string | null;
+  capacity: number;
+  waitingListEnabled?: boolean | null;
+  pricingType: 'free' | 'paid';
+  feeAmountCents?: number | null;
+  feeCurrency?: string | null;
+  reminderDaysBefore?: number | null;
+  status: 'draft' | 'active' | 'archived';
+  featuredImage?: (number | null) | Media;
+  revision: number;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-reservations".
+ */
+export interface CourseReservation {
+  id: number;
+  course: number | Course;
+  fingerprint: string;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-registrations".
+ */
+export interface CourseRegistration {
+  id: number;
+  course: number | Course;
+  reservation: number | CourseReservation;
+  reservedRegistrationId?: string | null;
+  firstName: string;
+  lastName: string;
+  street: string;
+  houseNumber: string;
+  postalCode: string;
+  city: string;
+  email: string;
+  phone?: string | null;
+  disclosureVersion?: string | null;
+  consentAccepted: boolean;
+  submittedAt: string;
+  doubleOptInRequestedAt: string;
+  doubleOptInConfirmedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: (number | null) | User;
+  legacyReviewerId?: string | null;
+  status: 'submitted' | 'pending_review' | 'waitlisted' | 'approved' | 'rejected' | 'cancelled';
+  waitingListPosition?: number | null;
+  adminMessage?: string | null;
+  internalNotes?: string | null;
+  paymentStatus: 'not_required' | 'paid';
+  paymentProvider?: ('paypal' | 'demo') | null;
+  paymentCaptureId?: string | null;
+  paymentAmountCents?: number | null;
+  paymentCurrency?: string | null;
+  paymentPaidAt?: string | null;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-payments".
+ */
+export interface CoursePayment {
+  id: number;
+  course: number | Course;
+  reservation: number | CourseReservation;
+  registration?: (number | null) | CourseRegistration;
+  reservedRegistrationId: string;
+  registrationInput:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  provider: 'paypal' | 'demo';
+  pendingId?: string | null;
+  paymentEnvironment?: ('sandbox' | 'live') | null;
+  captureRequestId?: string | null;
+  orderId?: string | null;
+  requestId: string;
+  expectedAmountCents: number;
+  expectedCurrency: string;
+  capturedAmountCents?: number | null;
+  capturedCurrency?: string | null;
+  captureId?: string | null;
+  captureStatus?: string | null;
+  captureStateVersion?: number | null;
+  revision: number;
+  status:
+    | 'creating'
+    | 'checkout_created'
+    | 'capture_started'
+    | 'settlement_pending'
+    | 'captured'
+    | 'finalized'
+    | 'requires_review';
+  expiresAt?: string | null;
+  reconcileOwner?: string | null;
+  reconcileAfter?: string | null;
+  paidAt?: string | null;
+  lastLookupAt?: string | null;
+  observation?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  reviewedBy?: (number | null) | User;
+  legacyReviewerId?: string | null;
+  resolution?: string | null;
+  resolvedAt?: string | null;
+  reviewReason?: string | null;
+  lastError?: string | null;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-confirmations".
+ */
+export interface CourseConfirmation {
+  id: number;
+  registration: number | CourseRegistration;
+  emailNormalized: string;
+  tokenDigest: string;
+  issuedAt: string;
+  expiresAt: string;
+  usedAt?: string | null;
+  invalidatedAt?: string | null;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-activity".
+ */
+export interface CourseActivity {
+  id: number;
+  entityType: string;
+  entityId: string;
+  actor?: (number | null) | User;
+  legacyActorId?: string | null;
+  action: string;
+  oldValue?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  newValue?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  occurredAt: string;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-email-logs".
+ */
+export interface CourseEmailLog {
+  id: number;
+  registration: number | CourseRegistration;
+  recipientEmail: string;
+  templateKey: string;
+  subject: string;
+  deliveryStatus: 'queued' | 'sent' | 'failed' | 'suppressed';
+  attempt: number;
+  sentAt: string;
+  errorMessage?: string | null;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-email-outbox".
+ */
+export interface CourseEmailOutbox {
+  id: number;
+  registration: number | CourseRegistration;
+  eventKey: string;
+  templateKey: string;
+  recipientEmail?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  html?: string | null;
+  status: 'queued' | 'sent' | 'failed' | 'suppressed';
+  attempt: number;
+  nextAttemptAt?: string | null;
+  leaseOwner?: string | null;
+  leaseExpiresAt?: string | null;
+  confirmationTokenHash?: string | null;
+  reminderStartsAt?: string | null;
+  reminderDaysBefore?: number | null;
+  failedAt?: string | null;
+  lastError?: string | null;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-notifications".
+ */
+export interface CourseNotification {
+  id: number;
+  course: number | Course;
+  courseSnapshot:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  changes?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  event: 'course_cancelled' | 'course_critical_update';
+  actor?: (number | null) | User;
+  legacyActorId?: string | null;
+  cutoffAt: string;
+  cursor?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  recipientCount: number;
+  completedAt?: string | null;
+  sourceId?: string | null;
+  legacyId?: string | null;
+  sourceCreatedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-rate-limits".
+ */
+export interface CourseRateLimit {
+  id: number;
+  bucket: string;
+  attempts: number;
+  expiresAt: number;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -921,6 +1319,21 @@ export interface PayloadMigration {
   batch?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-deliveries_select".
+ */
+export interface FormDeliveriesSelect<T extends boolean = true> {
+  submission?: T;
+  recipient?: T;
+  message?: T;
+  status?: T;
+  attempt?: T;
+  due?: T;
+  audit?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1080,6 +1493,7 @@ export interface PagesSelect<T extends boolean = true> {
               id?: T;
               blockName?: T;
             };
+        courses?: T | PageCoursesBlockSelect<T>;
         warnings?:
           | T
           | {
@@ -1217,6 +1631,21 @@ export interface PagesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "PageCoursesBlock_select".
+ */
+export interface PageCoursesBlockSelect<T extends boolean = true> {
+  headline?: T;
+  intro?: T;
+  limit?: T;
+  selection?: T;
+  courseIds?: T;
+  showAvailability?: T;
+  showCatalogueLink?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "posts_select".
  */
 export interface PostsSelect<T extends boolean = true> {
@@ -1256,6 +1685,7 @@ export interface EventsSelect<T extends boolean = true> {
   featuredImage?: T;
   showImagePlaceholder?: T;
   registrationEnabled?: T;
+  courseId?: T;
   demoSeedId?: T;
   meta?:
     | T
@@ -1406,6 +1836,244 @@ export interface WarningPresetsSelect<T extends boolean = true> {
   sourceUrl?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "courses_select".
+ */
+export interface CoursesSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  description?: T;
+  location?: T;
+  startsAt?: T;
+  endsAt?: T;
+  registrationOpensAt?: T;
+  registrationClosesAt?: T;
+  capacity?: T;
+  waitingListEnabled?: T;
+  pricingType?: T;
+  feeAmountCents?: T;
+  feeCurrency?: T;
+  reminderDaysBefore?: T;
+  status?: T;
+  featuredImage?: T;
+  revision?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-reservations_select".
+ */
+export interface CourseReservationsSelect<T extends boolean = true> {
+  course?: T;
+  fingerprint?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-registrations_select".
+ */
+export interface CourseRegistrationsSelect<T extends boolean = true> {
+  course?: T;
+  reservation?: T;
+  reservedRegistrationId?: T;
+  firstName?: T;
+  lastName?: T;
+  street?: T;
+  houseNumber?: T;
+  postalCode?: T;
+  city?: T;
+  email?: T;
+  phone?: T;
+  disclosureVersion?: T;
+  consentAccepted?: T;
+  submittedAt?: T;
+  doubleOptInRequestedAt?: T;
+  doubleOptInConfirmedAt?: T;
+  reviewedAt?: T;
+  reviewedBy?: T;
+  legacyReviewerId?: T;
+  status?: T;
+  waitingListPosition?: T;
+  adminMessage?: T;
+  internalNotes?: T;
+  paymentStatus?: T;
+  paymentProvider?: T;
+  paymentCaptureId?: T;
+  paymentAmountCents?: T;
+  paymentCurrency?: T;
+  paymentPaidAt?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-payments_select".
+ */
+export interface CoursePaymentsSelect<T extends boolean = true> {
+  course?: T;
+  reservation?: T;
+  registration?: T;
+  reservedRegistrationId?: T;
+  registrationInput?: T;
+  provider?: T;
+  pendingId?: T;
+  paymentEnvironment?: T;
+  captureRequestId?: T;
+  orderId?: T;
+  requestId?: T;
+  expectedAmountCents?: T;
+  expectedCurrency?: T;
+  capturedAmountCents?: T;
+  capturedCurrency?: T;
+  captureId?: T;
+  captureStatus?: T;
+  captureStateVersion?: T;
+  revision?: T;
+  status?: T;
+  expiresAt?: T;
+  reconcileOwner?: T;
+  reconcileAfter?: T;
+  paidAt?: T;
+  lastLookupAt?: T;
+  observation?: T;
+  reviewedBy?: T;
+  legacyReviewerId?: T;
+  resolution?: T;
+  resolvedAt?: T;
+  reviewReason?: T;
+  lastError?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-confirmations_select".
+ */
+export interface CourseConfirmationsSelect<T extends boolean = true> {
+  registration?: T;
+  emailNormalized?: T;
+  tokenDigest?: T;
+  issuedAt?: T;
+  expiresAt?: T;
+  usedAt?: T;
+  invalidatedAt?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-activity_select".
+ */
+export interface CourseActivitySelect<T extends boolean = true> {
+  entityType?: T;
+  entityId?: T;
+  actor?: T;
+  legacyActorId?: T;
+  action?: T;
+  oldValue?: T;
+  newValue?: T;
+  occurredAt?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-email-logs_select".
+ */
+export interface CourseEmailLogsSelect<T extends boolean = true> {
+  registration?: T;
+  recipientEmail?: T;
+  templateKey?: T;
+  subject?: T;
+  deliveryStatus?: T;
+  attempt?: T;
+  sentAt?: T;
+  errorMessage?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-email-outbox_select".
+ */
+export interface CourseEmailOutboxSelect<T extends boolean = true> {
+  registration?: T;
+  eventKey?: T;
+  templateKey?: T;
+  recipientEmail?: T;
+  subject?: T;
+  text?: T;
+  html?: T;
+  status?: T;
+  attempt?: T;
+  nextAttemptAt?: T;
+  leaseOwner?: T;
+  leaseExpiresAt?: T;
+  confirmationTokenHash?: T;
+  reminderStartsAt?: T;
+  reminderDaysBefore?: T;
+  failedAt?: T;
+  lastError?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-notifications_select".
+ */
+export interface CourseNotificationsSelect<T extends boolean = true> {
+  course?: T;
+  courseSnapshot?: T;
+  changes?: T;
+  event?: T;
+  actor?: T;
+  legacyActorId?: T;
+  cutoffAt?: T;
+  cursor?: T;
+  recipientCount?: T;
+  completedAt?: T;
+  sourceId?: T;
+  legacyId?: T;
+  sourceCreatedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-rate-limits_select".
+ */
+export interface CourseRateLimitsSelect<T extends boolean = true> {
+  bucket?: T;
+  attempts?: T;
+  expiresAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1684,6 +2352,35 @@ export interface SetupState {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-settings".
+ */
+export interface CourseSettings {
+  id: number;
+  mode: 'disabled' | 'paused' | 'open';
+  notificationEmail?: string | null;
+  paymentsEnabled?: boolean | null;
+  paymentEnvironment: 'sandbox' | 'live';
+  defaultCurrency: string;
+  workerRuns?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  workerHeartbeatAt?: string | null;
+  workerDrainAt?: string | null;
+  workerPaymentsAt?: string | null;
+  workerNotificationsAt?: string | null;
+  workerRemindersAt?: string | null;
+  workerRetentionAt?: string | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "site-settings_select".
  */
 export interface SiteSettingsSelect<T extends boolean = true> {
@@ -1764,6 +2461,27 @@ export interface SetupStateSelect<T extends boolean = true> {
   skippedAt?: T;
   completedBy?: T;
   version?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-settings_select".
+ */
+export interface CourseSettingsSelect<T extends boolean = true> {
+  mode?: T;
+  notificationEmail?: T;
+  paymentsEnabled?: T;
+  paymentEnvironment?: T;
+  defaultCurrency?: T;
+  workerRuns?: T;
+  workerHeartbeatAt?: T;
+  workerDrainAt?: T;
+  workerPaymentsAt?: T;
+  workerNotificationsAt?: T;
+  workerRemindersAt?: T;
+  workerRetentionAt?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

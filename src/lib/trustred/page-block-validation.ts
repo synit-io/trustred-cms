@@ -1,3 +1,4 @@
+import { parseCourseSelection } from '@/lib/trustred/course-selection'
 import { toRelationId, type PageLayoutBlock } from '@/lib/trustred/page-builder'
 import type { WarningPresetDefinition } from '@/lib/trustred/warning-presets'
 import { parseYouTubeVideoId } from '@/lib/trustred/youtube'
@@ -49,6 +50,18 @@ export function getBlockValidationIssues(
       )
     ) {
       issues.push('Jeder Link braucht Label und Ziel.')
+    }
+  }
+
+  if (block.blockType === 'courses') {
+    if (typeof block.headline !== 'string') issues.push('Headline fehlt.')
+    if (!Number.isInteger(block.limit) || block.limit < 1 || block.limit > 12) {
+      issues.push('Bitte eine ganze Zahl von 1 bis 12 angeben.')
+    }
+    if (block.selection === 'manual' && !parseCourseSelection(block.courseIds).length) {
+      issues.push('Bitte bis zu zwölf verschiedene Kurse auswählen.')
+    } else if (block.selection !== 'manual' && block.selection !== 'upcoming') {
+      issues.push('Bitte die Kursauswahl festlegen.')
     }
   }
 

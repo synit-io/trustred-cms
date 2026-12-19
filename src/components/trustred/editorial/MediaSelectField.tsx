@@ -1,3 +1,7 @@
+'use client'
+
+import { useState } from 'react'
+import { RelationshipField } from './RelationshipField'
 import Link from 'next/link'
 
 import type { Media } from '@/payload-types'
@@ -11,7 +15,7 @@ type MediaOption = {
 }
 
 type BaseProps = {
-  browseHref?: string
+  browseHref?: string | null
   hint?: string
   label: string
   options: MediaOption[]
@@ -42,33 +46,32 @@ type Props = ControlledProps | UncontrolledProps
 export function MediaSelectField(props: Props) {
   const { browseHref = '/manage/media', hint, label, options } = props
   const isControlled = 'value' in props
-  const currentValue = (isControlled ? props.value : String(props.defaultValue ?? '')) ?? ''
+  const [local, setLocal] = useState(String(props.defaultValue ?? ''))
+  const currentValue = props.value ?? local
   const selected = options.find((option) => String(option.id) === currentValue)
-  const controlledOnChange = isControlled ? props.onChange : undefined
-
   return (
     <div className="grid gap-4">
-      <label>
-        {label}
-        {isControlled ? (
-          <select
-            className="ff-input"
-            onChange={(event) => controlledOnChange?.(event.target.value)}
-            value={currentValue}
-          >
-            <MediaOptions currentValue={currentValue} options={options} />
-          </select>
-        ) : (
-          <select className="ff-input" defaultValue={currentValue} name={props.name}>
-            <MediaOptions currentValue={currentValue} options={options} />
-          </select>
-        )}
-      </label>
+      <RelationshipField
+        collection="media"
+        name={props.name}
+        label={label}
+        value={currentValue}
+        onChange={isControlled ? (props.onChange ?? setLocal) : setLocal}
+        options={[
+          { label: 'Kein Medium ausgewählt', value: '' },
+          ...options.map((option) => ({
+            label: '#' + option.id + ' · ' + option.category + ' · ' + option.filename,
+            value: String(option.id),
+          })),
+        ]}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-neutral-600">
         <p>{hint || 'Wähle ein vorhandenes Medium aus der Mediathek aus.'}</p>
-        <Link className="ff-btn-ghost min-h-9 px-3" href={browseHref}>
-          Mediathek öffnen
-        </Link>
+        {browseHref && (
+          <Link className="ff-btn-ghost min-h-9 px-3" href={browseHref}>
+            Mediathek öffnen
+          </Link>
+        )}
       </div>
       {props.uploadFields ? (
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
@@ -128,29 +131,9 @@ export function MediaSelectField(props: Props) {
         </div>
       ) : (
         <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-4 text-sm text-neutral-600">
-          Noch kein Medium ausgewählt.
+          {currentValue ? 'Medium #' + currentValue : 'Noch kein Medium ausgewählt.'}
         </div>
       )}
     </div>
-  )
-}
-
-function MediaOptions({ currentValue, options }: { currentValue: string; options: MediaOption[] }) {
-  // The option list is paged, so a document that references an older medium would
-  // otherwise show an empty select and lose its selection on save.
-  const currentIsListed = options.some((option) => String(option.id) === currentValue)
-
-  return (
-    <>
-      <option value="">Kein Medium ausgewählt</option>
-      {currentValue && !currentIsListed ? (
-        <option value={currentValue}>#{currentValue} · aktuelle Auswahl</option>
-      ) : null}
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          #{option.id} · {option.category} · {option.filename}
-        </option>
-      ))}
-    </>
   )
 }

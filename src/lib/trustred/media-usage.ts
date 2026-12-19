@@ -1,3 +1,5 @@
+import { trustredRoles, userHasRole } from '@/access/hasRole'
+import type { User } from '@/payload-types'
 import type { Payload, PayloadRequest } from 'payload'
 
 export type MediaUsage = { href: string; label: string; source: string }
@@ -108,7 +110,12 @@ function referenceMatches(value: unknown, mediaId: number) {
   )
 }
 
-export async function getMediaUsage(payload: Payload, mediaId: number, req?: PayloadRequest) {
+export async function getMediaUsage(
+  payload: Payload,
+  mediaId: number,
+  req?: PayloadRequest,
+  viewer?: User,
+) {
   /**
    * Draft-enabled collections are queried twice: a newer draft can already have
    * dropped the image while the published version still serves it.
@@ -118,7 +125,7 @@ export async function getMediaUsage(payload: Payload, mediaId: number, req?: Pay
       collection: query.collection,
       depth: 0,
       draft,
-      limit: 20,
+      pagination: false,
       overrideAccess: true,
       req,
       select: { id: true, [query.labelField]: true } as never,
@@ -132,8 +139,14 @@ export async function getMediaUsage(payload: Payload, mediaId: number, req?: Pay
     return { docs: result.docs as unknown as Array<Record<string, unknown>>, query }
   }
 
-  const [settings, ...matches] = await Promise.all([
+  const [settings, courses, ...matches] = await Promise.all([
     payload.findGlobal({ slug: 'site-settings', depth: 0, overrideAccess: true, req }),
+    payload.count({
+      collection: 'courses',
+      where: { featuredImage: { equals: mediaId } },
+      overrideAccess: true,
+      req,
+    }),
     ...usageQueries.flatMap((query) =>
       query.draft
         ? [findMatches(query, true), findMatches(query, false)]
@@ -160,7 +173,20 @@ export async function getMediaUsage(payload: Payload, mediaId: number, req?: Pay
     }
   }
 
-  return usage.filter(
-    (item, index) => usage.findIndex((other) => other.href === item.href) === index,
-  )
+  const unique = [...new Map(usage.map((item) => [item.href, item])).values()]
+  // Preserve counts without passing private titles or identifiers to the library.
+  for (let i = 0; i < courses.totalDocs; i++)
+    unique.push({ source: 'Kurs', href: '', label: 'Geschützter Verweis' })
+  return unique.map((item) => {
+    if (!viewer || !item.href) return item
+    const roles =
+      item.href === '/manage/settings'
+        ? trustredRoles.settings
+        : /\/(operations|events)\//.test(item.href)
+          ? trustredRoles.operations
+          : trustredRoles.content
+    return userHasRole(viewer, roles)
+      ? item
+      : { label: 'Geschützter Verweis', href: '', source: 'Inhalt' }
+  })
 }

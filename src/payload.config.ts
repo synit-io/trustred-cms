@@ -1,3 +1,7 @@
+import { withInlineStorageRollback } from './lib/trustred/editorial-write'
+import { FormDeliveries } from './collections/FormDeliveries'
+import { collectNotifications } from './lib/trustred/deferred-email'
+import { demoDatabase, demoFile, isCourseDemo } from './lib/trustred/courses/demo'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { nestedDocsPlugin } from '@payloadcms/plugin-nested-docs'
@@ -10,6 +14,7 @@ import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 
 import { hasRole, trustredRoles, userHasRole } from './access/hasRole'
+import { courseCollections } from './collections/Courses'
 import { Crew } from './collections/Crew'
 import { Equipment } from './collections/Equipment'
 import { Events } from './collections/Events'
@@ -20,6 +25,7 @@ import { Media } from './collections/Media'
 import { Operations } from './collections/Operations'
 import { Pages } from './collections/Pages'
 import { Posts } from './collections/Posts'
+import { CourseSettings } from './globals/CourseSettings'
 import { SiteSettings } from './globals/SiteSettings'
 import { SetupState } from './globals/SetupState'
 import { runtimeSMTPAdapter } from './lib/trustred/runtime-email-adapter'
@@ -36,6 +42,9 @@ import type { User } from './payload-types'
 const settingsOnlyFieldAccess: FieldAccess = ({ req }) =>
   userHasRole(req.user as User | null | undefined, trustredRoles.settings)
 
+const databaseURL =
+  process.env.DATABASE_URL || `file:${path.resolve(process.cwd(), 'data/trustred.sqlite')}`
+if (isCourseDemo() || databaseURL.endsWith('/' + demoFile)) demoDatabase()
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
@@ -58,23 +67,25 @@ function getStoragePlugin() {
     return null
   }
 
-  return s3Storage({
-    bucket,
-    collections: {
-      media: true,
-    },
-    config: {
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
+  return withInlineStorageRollback(
+    s3Storage({
+      bucket,
+      collections: {
+        media: true,
       },
-      endpoint: endpoint || undefined,
-      forcePathStyle: toBoolean(process.env.S3_FORCE_PATH_STYLE),
-      region,
-    },
-    disableLocalStorage: true,
-    enabled: true,
-  })
+      config: {
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+        endpoint: endpoint || undefined,
+        forcePathStyle: toBoolean(process.env.S3_FORCE_PATH_STYLE),
+        region,
+      },
+      disableLocalStorage: true,
+      enabled: true,
+    }),
+  )
 }
 
 const configuredPayloadSecret = getPayloadSecret()
@@ -91,6 +102,7 @@ export default buildConfig({
     },
   },
   collections: [
+    FormDeliveries,
     Users,
     Media,
     Pages,
@@ -101,9 +113,10 @@ export default buildConfig({
     Equipment,
     Faqs,
     WarningPresets,
+    ...courseCollections,
   ],
   editor: lexicalEditor(),
-  globals: [SiteSettings, SetupState],
+  globals: [SiteSettings, SetupState, CourseSettings],
   secret: configuredPayloadSecret,
   csrf: [publicOrigin],
   upload: { abortOnLimit: true, limits: { fileSize: 10 * 1024 * 1024 } },
@@ -112,10 +125,17 @@ export default buildConfig({
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   db: sqliteAdapter({
-    client: {
-      url:
-        process.env.DATABASE_URL || `file:${path.resolve(process.cwd(), 'data/trustred.sqlite')}`,
-    },
+    client: { url: databaseURL },
+    ...(isCourseDemo() ? { push: false } : {}),
+    afterSchemaInit: [
+      ({ schema }) => {
+        // Deleted course IDs must never identify a new course in audit history or stale forms.
+        schema.tables.courses.id.autoIncrement = true
+        return schema
+      },
+    ],
+    // A competing libSQL writer can leave subsequent rollback-journal commits busy.
+    wal: databaseURL.startsWith('file:') && !databaseURL.includes(':memory:'),
     transactionOptions: {
       behavior: 'immediate',
     },
@@ -146,6 +166,7 @@ export default buildConfig({
         String(doc?.summary ?? doc?.excerpt ?? doc?.taglinePrimary ?? doc?.title ?? ''),
     }),
     formBuilderPlugin({
+      beforeEmail: collectNotifications,
       fields: {
         payment: false,
       },
@@ -201,6 +222,18 @@ export default buildConfig({
         },
       },
       formSubmissionOverrides: {
+        hooks: {
+          beforeDelete: [
+            async ({ req, id }) => {
+              await req.payload.delete({
+                collection: 'form-deliveries',
+                req,
+                overrideAccess: true,
+                where: { submission: { equals: id } },
+              })
+            },
+          ],
+        },
         access: {
           create: () => false,
           delete: hasRole(trustredRoles.settings),

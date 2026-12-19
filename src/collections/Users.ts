@@ -89,6 +89,11 @@ export const Users: CollectionConfig = {
       },
       defaultValue: ['editor'],
       options: [
+        { label: 'Kurse lesen', value: 'course-viewer' },
+        { label: 'Kursanmeldungen prüfen', value: 'course-approver' },
+        { label: 'Kurse verwalten', value: 'course-admin' },
+        // Revoking the last grant keeps the account without assigning editorial access.
+        { label: 'Kurszugang entzogen', value: 'course-inactive' },
         {
           label: 'Super Admin',
           value: 'super-admin',
