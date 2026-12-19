@@ -22,7 +22,7 @@ npm ci
 ```
 
 Keep `payload` and all direct `@payloadcms/*` dependencies on the same stable
-release, currently `3.94.2`. Next.js `16.4.6` and React `19.3.1` satisfy its
+release, currently `3.97.0`. Next.js `16.5.3` and React `19.3.1` satisfy its
 peer requirements.
 
 - Payload requires GraphQL `16.x`. TypeScript-ESLint requires TypeScript below
@@ -34,6 +34,11 @@ peer requirements.
 - The minimum Node.js patches are `22.23.5`, `24.22.3`, and `26.13.1` on those
   release lines. `.nvmrc` and Docker use `26.15.1`. Use runtime APIs
   available on all supported lines even though the type definitions use Node 26.
+
+Payload 3.97 propagates database commit failures. Course commands and event
+edits share a local writer queue to prevent competing SQLite transactions
+on the same client. Nested event saves reuse the parent transaction.
+Run `npm run test:int -- tests/int/course-events.int.spec.ts` after adapter updates.
 
 Payload 3.90 adds an authentication field for password-reset throttling. Run the
 committed migrations before serving an existing database with the new version.

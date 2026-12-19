@@ -30,45 +30,45 @@
     "verify:starter": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/verify-starter-content.ts"
   },
   "dependencies": {
-    "@payloadcms/db-sqlite": "3.94.2",
-    "@payloadcms/next": "3.94.2",
-    "@payloadcms/plugin-form-builder": "3.94.2",
-    "@payloadcms/plugin-nested-docs": "3.94.2",
-    "@payloadcms/plugin-seo": "3.94.2",
-    "@payloadcms/richtext-lexical": "3.94.2",
-    "@payloadcms/storage-s3": "3.94.2",
-    "@payloadcms/ui": "3.94.2",
+    "@payloadcms/db-sqlite": "3.97.0",
+    "@payloadcms/next": "3.97.0",
+    "@payloadcms/plugin-form-builder": "3.97.0",
+    "@payloadcms/plugin-nested-docs": "3.97.0",
+    "@payloadcms/plugin-seo": "3.97.0",
+    "@payloadcms/richtext-lexical": "3.97.0",
+    "@payloadcms/storage-s3": "3.97.0",
+    "@payloadcms/ui": "3.97.0",
     "cross-env": "^10.1.0",
     "dotenv": "18.0.10",
     "graphql": "^16.15.0",
-    "next": "16.4.6",
-    "nodemailer": "^10.6.1",
-    "payload": "3.94.2",
+    "next": "16.5.3",
+    "nodemailer": "^10.6.8",
+    "payload": "3.97.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sanitize-html": "^2.18.2",
+    "sanitize-html": "^2.19.0",
     "sharp": "0.35.6",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@next/eslint-plugin-next": "16.4.6",
-    "@playwright/test": "1.65.1",
+    "@next/eslint-plugin-next": "16.5.3",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/react": "16.3.3",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/nodemailer": "^8.0.2",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/sanitize-html": "^2.16.2",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.14.0",
-    "jsdom": "31.0.1",
-    "oxlint": "^1.95.0",
-    "prettier": "^3.10.1",
-    "tsx": "4.23.15",
+    "globals": "^17.15.0",
+    "jsdom": "31.3.0",
+    "oxlint": "^1.98.0",
+    "prettier": "^3.10.3",
+    "tsx": "4.23.16",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "5.1.2"
   },
   "engines": {
@@ -84,9 +84,9 @@
     "@lexical/headless": {
       "happy-dom": "21.0.4"
     },
-    "cross-spawn": "7.1.1",
+    "cross-spawn": "7.1.2",
     "monaco-editor": {
-      "dompurify": "3.5.0"
+      "dompurify": "3.5.1"
     }
   }
 }

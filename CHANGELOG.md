@@ -6,6 +6,10 @@ changes, not deployed instances.
 
 ## Unreleased
 
+- Update Payload and its plugins to 3.97.0, Next.js to 16.5.3 and compatible
+  runtime and development dependencies. Serialize event edits with course
+  writes to prevent SQLite commit failures during concurrent course deletion.
+
 - Start the shared Compose worker by default for form mail and Courses.
   Stop external duplicate schedules before upgrading.
 - Rehearse offline import from a synthetic format 1 snapshot before publishing
