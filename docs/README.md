@@ -1,5 +1,9 @@
 # TrustRed CMS Documentation
 
+**[First website? Start with the guided installation](QUICKSTART.md)** for
+hosting choices, server setup and your first sign-in. Existing Docker operators
+can use the [deployment guide](DEPLOYMENT.md).
+
 TrustRed CMS is maintained by [synit.io](https://www.synit.io/products/trustred).
 It is self-hostable and free for uses permitted by the
 [PolyForm Noncommercial License 1.0.0](../LICENSE). Managed operation and

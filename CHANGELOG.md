@@ -6,6 +6,10 @@ changes, not deployed instances.
 
 ## Unreleased
 
+- Package an offline setup assistant with approved CMS releases. Prepare a
+  fresh Ubuntu VPS with Docker Compose, automatic HTTPS and a private
+  first-administrator code. Add a plain-language EU hosting guide.
+
 - Update Payload and its plugins to 3.97.0, Next.js to 16.5.3 and compatible
   runtime and development dependencies. Serialize event edits with course
   writes to prevent SQLite commit failures during concurrent course deletion.

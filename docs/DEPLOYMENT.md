@@ -1,5 +1,8 @@
 # Self-Hosting TrustRed CMS
 
+**[First website? Follow the guided setup](QUICKSTART.md)**. The numbered
+instructions below cover manual Docker deployment with your own reverse proxy.
+
 Run the web service and its shared worker from one verified
 [TrustRed CMS image](https://hub.docker.com/r/synitio/trustred-cms).
 Use the registry digest recorded for the tested release. If it is unavailable,
@@ -22,8 +25,56 @@ and an HTTPS reverse proxy. The product is free for uses permitted by the
 [PolyForm Noncommercial License 1.0.0](../LICENSE). Commercial use requires a
 separate license from [synit.io](https://www.synit.io/products/trustred).
 
-For hosted operation, updates, backups, and support managed by the maintainer,
-see the [TrustRed managed service](https://www.synit.io/products/trustred).
+## Guided installation for operators
+
+The production workflow prepares `Start-TrustRed.html` before updating
+`latest`. A packaging failure stops promotion. After verifying the new alias,
+the workflow uploads the installer and `release.json` together. If the upload
+fails, check the registry before retrying. The alias may already have moved.
+
+Retain both files outside the expiring Actions artifacts. Before announcing
+the installer, provide a stable HTTPS download from a trusted site and check
+that it works without signing in. Check the successful promotion
+and matching commit. The installer embeds the approved image digest and
+a pinned Caddy image. Review both when preparing future releases. Only
+promotions containing this workflow supply the assistant. Never substitute
+a candidate or the source preview.
+
+The generated Bash script runs once as root. Use provider cloud-init or copy
+the downloaded script to a fresh Ubuntu 24.04 LTS AMD64 server, inspect it
+and run `sudo bash trustred-install.sh`. Keep ports 80 and 443 free. Allow
+outbound package, registry and certificate requests. Ubuntu's Universe
+repository supplies `docker-compose-v2`. Preinstalled Docker must already
+have a running daemon, Compose v2 with wait support and OpenSSL.
+
+The script refuses to overwrite `/opt/trustred-cms`. It creates a private
+directory with `.env`, `docker-compose.yml`, local `data/` and `media/` for UID
+1001, plus `certificates/` and `caddy-config/`. The server generates
+`PAYLOAD_SECRET`. Only the app receives `SETUP_TOKEN_SHA256`, the lowercase
+SHA-256 digest of a random browser code. Never supply both token settings.
+If the code is lost **before the first user exists**, prepare again for the
+same address, save the new code and replace only the `SETUP_TOKEN_SHA256`
+line in the server's `.env` with that line from the new script. Run
+`docker compose up -d --wait app` from the installation directory as root.
+Keep the original application secret. After setup the first-user check
+blocks reuse. For manual setups use the separate token procedure below.
+
+Check `sudo cloud-init status --long` on first boot. For a failed install,
+inspect `/var/log/cloud-init-output.log` privately. From a root shell run:
+
+```bash
+cd /opt/trustred-cms
+docker compose config --quiet
+docker compose ps
+docker compose logs --tail=50 app course-worker https
+```
+
+If only a download failed, fix connectivity and run `docker compose pull`
+then `docker compose up -d --wait` in that directory. Verify HTTPS and
+`/ready` externally. A running proxy alone does not confirm certificate
+issuance. Never expose port 3000. Use the [backup procedure](#backups)
+and [update procedure](#updates) below. During maintenance stop `https`
+first and restart it once the site is ready. Protect its certificate keys.
 
 ## 1. Prepare the server
 
@@ -82,7 +133,7 @@ chmod 600 .env
 
 Keep `PAYLOAD_SECRET` stable. Replacing it invalidates existing sessions and may
 break data protected with that secret. The application requires `PAYLOAD_SECRET`
-in every environment. `SETUP_TOKEN` is required to create the first
+in every environment. For this manual example, `SETUP_TOKEN` is required to create the first
 super-admin. Rotate it after setup and keep the replacement private.
 Set `TRUSTRED_PUBLIC_ORIGIN` to the exact browser origin of this installation,
 including `https://` and any non-default port. Payload uses it to reject
@@ -295,6 +346,10 @@ docker compose stop app
 docker compose ps
 ```
 
+For guided installs also stop the proxy and append `certificates caddy-config`
+to the archive command. Restart the proxy with `docker compose start https`
+after starting the app for the external readiness check.
+
 Check that all writers have stopped. Use a private backup directory outside
 the deployment. Keep the matching image digest and any external media snapshot
 with the backup record. The archive contains secrets.
@@ -315,7 +370,8 @@ restoration regularly.
 
 After the backup, keep dispatch stopped. Change only `TRUSTRED_IMAGE` in
 the deployment environment to select the approved release. Confirm
-`docker compose config --images` lists only that image.
+`docker compose config --images app course-worker` lists only that image.
+The guided installation also has a separately pinned Caddy image.
 On existing sites leave Courses disabled, check that pages, media, staff
 permissions and existing routes still work, then configure Courses separately.
 Keep form retries stopped until delivery history is reconciled. Use the same image digest for both
@@ -343,10 +399,30 @@ media ownership to UID/GID `1001`. Verify database integrity, media references,
 login and public pages before considering a switch. Older images may not
 understand newer schemas or encrypted SMTP passwords.
 
-For a rehearsal, restore a copy into a new isolated directory. Start only
-the previous web image with external networking blocked. Check `/health`,
-`/ready`, public content, restricted records, staff permissions and media
-files. Compare the migration list and stored file checksums with the backup.
+For a rehearsal, prefer a separate offline test machine. Restore a copy into
+a new directory. The guided Compose file fixes the project name to
+`trustred-cms`, so changing directories alone can still target production.
+Use an unused project name with `docker compose -p trustred-restore-test`
+for **every** rehearsal command, including shutdown. Verify that every bind
+mount points to the restored copy. Leave the live server and its volumes alone.
+
+Load the matching image before disconnecting the test environment. Keep
+outbound networking blocked and the worker and public proxy stopped. For the
+guided installation run the following from the restored directory on that
+isolated machine.
+
+```bash
+docker compose -p trustred-restore-test up -d --no-deps --pull never --wait app
+docker compose -p trustred-restore-test exec -T app node -e \
+  "fetch('http://127.0.0.1:3000/ready').then(r => process.exit(r.ok ? 0 : 1))"
+```
+
+For browser checks use a test-only HTTPS proxy on the isolated machine.
+Match `TRUSTRED_PUBLIC_ORIGIN` in the restored copy to that private test
+address. Keep production DNS unchanged. Check `/health`, `/ready`, public
+content, restricted records, staff permissions and media files. Compare the
+migration list and stored file checksums with the backup. After testing, run
+`docker compose -p trustred-restore-test down` from the restored directory.
 [The container rehearsal](DEVELOPMENT.md#offline-upgrade-and-restore) demonstrates these checks with synthetic data.
 
 An older backup omits every later write. If any CMS write, callback, payment

@@ -22,6 +22,15 @@ deployment in one application.
 
 ---
 
+## Launch your first website
+
+**[Start here — choose hosting and set up your site](docs/QUICKSTART.md)**
+
+The offline assistant prepares a new server from your domain and time zone.
+Paste the instructions when you create the server, connect your address and
+finish setup in the browser. The guide also includes a short request you can
+send to a hosting company.
+
 ## Why TrustRed?
 
 Public communication matters for modern fire departments, rescue organizations,
@@ -182,26 +191,10 @@ support, schema inspection, troubleshooting, and maintenance.
 
 ## Self-hosted or managed
 
-### Self-hosted
-
-Run TrustRed on your own Docker infrastructure when your organization wants
-control over hosting and data, already has backup and update processes, or has
-specific privacy and infrastructure requirements.
-
-The official image will be distributed through
-[Docker Hub](https://hub.docker.com/r/synitio/trustred-cms). See the complete
-[self-hosting guide](docs/DEPLOYMENT.md).
-
-### Managed TrustRed
-
-[synit.io](https://www.synit.io/products/trustred), the maintainer of TrustRed,
-offers managed deployment, hosting, updates, backups, technical operation,
-support, and commercial licensing where required.
-
-Organizations can focus on content and public communication instead of container
-operations.
-
-**[Learn more about TrustRed](https://www.synit.io/products/trustred)**
+Use the [guided setup](docs/QUICKSTART.md) for a fresh VPS or ask a hosting
+company to handle updates, backups and recovery. If your organization already
+runs Docker, follow the [operator guide](docs/DEPLOYMENT.md) to use its existing
+infrastructure.
 
 ## Live demo
 
