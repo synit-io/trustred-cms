@@ -43,15 +43,26 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'], channel: 'chromium' },
-    },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } },
+    ...(process.env.TRUSTRED_BROWSER_MATRIX === 'true'
+      ? [
+          { name: 'firefox', use: devices['Desktop Firefox'] },
+          { name: 'webkit', use: devices['Desktop Safari'] },
+          { name: 'mobile-chrome', use: { ...devices['Pixel 7'], channel: 'chromium' } },
+          { name: 'mobile-webkit', use: devices['iPhone 13'] },
+        ]
+      : []),
   ],
   webServer: {
     command: 'npm run dev',
     env: {
       ...process.env,
+      TZ: 'UTC',
+      // Synthetic browser checks intercept checkout before any provider I/O.
+      PAYPAL_SANDBOX_CLIENT_ID: 'local-browser-fixture',
+      PAYPAL_SANDBOX_CLIENT_SECRET: 'local-browser-fixture',
+      PAYPAL_LIVE_CLIENT_ID: '',
+      PAYPAL_LIVE_CLIENT_SECRET: '',
       DATABASE_URL: process.env.DATABASE_URL,
       PAYLOAD_SECRET: process.env.PAYLOAD_SECRET,
       SETUP_TOKEN: process.env.SETUP_TOKEN,

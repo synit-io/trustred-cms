@@ -37,3 +37,26 @@ test.describe('Frontend', () => {
     expect(logout.status()).toBe(403)
   })
 })
+
+test('supports blocked storage and consent controls in short landscape viewports', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 320 })
+  await page.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Blocked', 'SecurityError')
+      },
+    }),
+  )
+  await page.goto('http://localhost:3000')
+  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click()
+  const preferences = page.getByRole('dialog', { name: 'Cookie-Einstellungen' })
+  await expect(preferences).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(preferences).toBeHidden()
+  await page.getByRole('button', { name: 'Nur essenziell', exact: true }).click()
+  await expect(page.getByText(/Die Auswahl gilt nur für diese Seite/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('dialog', { name: 'Cookie-Hinweis' })).toBeVisible()
+})
