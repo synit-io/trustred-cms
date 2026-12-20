@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<title>Start your website · TrustRed CMS</title>
+<title>Website einrichten · TrustRed CMS</title>
 <style>
 [hidden]{display:none!important}
 *{box-sizing:border-box}
@@ -41,52 +41,52 @@ strong,code,a{overflow-wrap:anywhere}
 <body>
 <main>
 <header><span aria-hidden="true">T</span> TrustRed CMS</header>
-<h1>Start your website</h1>
-<p>For a new server and a web address you own. This assistant works offline. You choose where to host and confirm any costs with your provider.</p>
-<noscript>Open the downloaded file in a browser with JavaScript enabled.</noscript>
+<h1>Website einrichten</h1>
+<p>Für einen neuen Server und eine eigene Internetadresse. Der Assistent funktioniert offline. Sie wählen den Anbieter und bestätigen die Kosten direkt bei ihm.</p>
+<noscript>Öffnen Sie die heruntergeladene Datei in einem Browser mit aktiviertem JavaScript.</noscript>
 <form id="details">
-<label for="host">Website address</label>
+<label for="host">Internetadresse</label>
 <input id="host" placeholder="www.example.org" maxlength="253" required autocapitalize="off" spellcheck="false" autocomplete="off" aria-describedby="hint">
-<small id="hint">Enter the name only, without https:// or a page name. Use an unused address to keep your current site online.</small>
-<label for="zone">Local time for events</label>
+<small id="hint">Geben Sie nur den Domainnamen ohne https:// und ohne Pfad ein. Verwenden Sie eine freie Adresse, damit Ihre bisherige Website erreichbar bleibt.</small>
+<label for="zone">Zeitzone für Termine</label>
 <select id="zone"></select>
-<small>Choose the city that follows your organization's clock.</small>
+<small>Wählen Sie eine Stadt in der Zeitzone Ihrer Organisation.</small>
 <p role="alert" id="problem"></p>
-<button id="prepare" disabled>Prepare my installation →</button>
+<button id="prepare" disabled>Installation vorbereiten →</button>
 </form>
 <div id="steps" hidden>
 <section>
-<h2 tabindex="-1" id="first">1. Save your private setup code</h2>
-<p id="save">Keep this page open. Save the code in your password manager now. You will need it once to create the first administrator. Reopening this file cannot recover it.</p>
+<h2 tabindex="-1" id="first">1. Privaten Einrichtungscode sichern</h2>
+<p id="save">Lassen Sie diese Seite geöffnet. Speichern Sie den Code jetzt in Ihrem Passwortmanager. Sie benötigen ihn einmalig für das erste Administratorkonto. Nach dem Schließen lässt er sich nicht wiederherstellen.</p>
 <label id="codeLabel" for="code">Setup-Token</label>
 <input id="code" readonly type="password" autocomplete="off">
 <div class="row" style="margin-top:12px">
-<button id="copyCode">Copy code</button><button class="secondary" id="show">Show code</button>
+<button id="copyCode">Code kopieren</button><button class="secondary" id="show">Code anzeigen</button>
 </div>
 <p role="status" id="codeStatus"></p>
 </section>
 <section>
-<h2>2. Create your server</h2>
-<p>Choose a new Ubuntu 24.04 LTS server with x86-64, a public IPv4 address and backups. Allow web traffic on ports 80 and 443.</p>
-<p>Paste the instructions into <strong>Cloud config</strong> or <strong>cloud-init user data</strong> before clicking Create. Do not paste the private code there.</p>
+<h2>2. Server erstellen</h2>
+<p>Wählen Sie einen neuen Server mit Ubuntu 24.04 LTS, x86-64, öffentlicher IPv4-Adresse und Datensicherung. Erlauben Sie Webzugriffe auf den Ports 80 und 443.</p>
+<p>Fügen Sie die Anweisungen vor dem Erstellen in das Feld <strong>Cloud config</strong> oder <strong>cloud-init user data</strong> ein. Geben Sie dort niemals den privaten Code ein.</p>
 <div class="row">
-<button id="copyScript">Copy server instructions</button>
-<button id="download" class="secondary">Download .sh</button>
+<button id="copyScript">Serveranweisungen kopieren</button>
+<button id="download" class="secondary">.sh herunterladen</button>
 </div>
 <p role="status" id="status"></p>
-<details id="manual"><summary>View instructions or copy manually</summary>
-<textarea id="script" rows="8" readonly aria-label="Server instructions" spellcheck="false"></textarea>
+<details id="manual"><summary>Anweisungen ansehen oder manuell kopieren</summary>
+<textarea id="script" rows="8" readonly aria-label="Serveranweisungen" spellcheck="false"></textarea>
 </details>
 </section>
 <section>
-<h2>3. Connect your address</h2>
-<p>Open DNS settings where you bought your domain. Add an <strong>A</strong> record for <strong id="address"></strong> pointing to the new server’s public IPv4 address. Leave unrelated website and mail records alone.</p>
-<p>Allow time for the address and secure connection to become active. If your browser warns about the certificate, stop and check the address.</p>
-<a id="open" target="_blank" rel="noopener noreferrer">Open website setup ↗</a>
-<small>Enter the saved code in Setup-Token. Choose a separate password of at least 12 characters.</small>
+<h2>3. Adresse verbinden</h2>
+<p>Öffnen Sie bei Ihrem Domainanbieter die DNS-Einstellungen. Legen Sie für <strong id="address"></strong> einen <strong>A</strong>-Eintrag mit der öffentlichen IPv4-Adresse des neuen Servers an. Lassen Sie andere Website- und E-Mail-Einträge unverändert.</p>
+<p>Es kann etwas dauern, bis die Adresse und die sichere Verbindung funktionieren. Bei einer Zertifikatswarnung brechen Sie den Vorgang ab und prüfen Sie die Adresse.</p>
+<a id="open" target="_blank" rel="noopener noreferrer">Einrichtung öffnen ↗</a>
+<small>Geben Sie den gespeicherten Code im Feld „Setup-Token“ ein. Wählen Sie ein separates Passwort mit mindestens 12 Zeichen.</small>
 </section>
 </div>
-<footer><span>Fresh installations only</span><span>CMS · @@COMMIT@@</span></footer>
+<footer><span>Nur für Neuinstallationen</span><span>CMS · @@COMMIT@@</span></footer>
 </main>
 <script>
 'use strict'
@@ -97,19 +97,19 @@ const host = el('host')
 const problem = el('problem')
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 if (!startup) {
-  document.querySelector('footer').lastElementChild.textContent = 'Preview'
-  el('prepare').textContent = 'Preview the next steps →'
+  document.querySelector('footer').lastElementChild.textContent = 'Vorschau'
+  el('prepare').textContent = 'Nächste Schritte ansehen →'
   el('prepare').before(Object.assign(document.createElement('p'), {
-    textContent: 'Preview only. Use Start-TrustRed.html from an approved release to install.'
+    textContent: 'Dies ist eine Vorschau. Nutzen Sie zur Installation die freigegebene Datei Start-TrustRed.html.'
   }))
-  el('first').textContent = '1. Preview your installation'
-  el('save').textContent = 'The approved installer will give you a private code to save in your password manager. This preview creates no code or server instructions.'
+  el('first').textContent = '1. Vorschau der Installation'
+  el('save').textContent = 'Die freigegebene Datei erzeugt einen privaten Code für Ihren Passwortmanager. Diese Vorschau erzeugt weder einen Code noch Serveranweisungen.'
   for (const id of ['codeLabel', 'code', 'copyCode', 'show', 'copyScript', 'download', 'manual', 'open']) {
     el(id).hidden = true
   }
 }
 if (!crypto.subtle || !Intl.supportedValuesOf) {
-  problem.textContent = 'Download and open this file locally in a current desktop browser.'
+  problem.textContent = 'Laden Sie diese Datei herunter und öffnen Sie sie lokal in einem aktuellen Desktop-Browser.'
 } else {
   for (const name of ['UTC', ...Intl.supportedValuesOf('timeZone')]) {
     zone.add(new Option(name.replaceAll('_', ' '), name))
@@ -123,7 +123,7 @@ el('details').onsubmit = async event => {
   const name = host.value.trim().toLowerCase()
   const timezone = zone.value
   if (name.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name)) {
-    problem.textContent = 'Enter a domain such as www.example.org, without spaces, slashes or a port.'
+    problem.textContent = 'Geben Sie eine Domain wie www.example.org ohne Leerzeichen, Schrägstriche oder Port ein.'
     host.focus()
     return
   }
@@ -142,25 +142,25 @@ el('details').onsubmit = async event => {
     el('steps').hidden = false
     el('first').focus()
   } catch {
-    problem.textContent = 'Unable to prepare a secure setup code. Try a current desktop browser.'
+    problem.textContent = 'Der sichere Einrichtungscode konnte nicht erstellt werden. Versuchen Sie es mit einem aktuellen Desktop-Browser.'
     el('prepare').disabled = false
   }
 }
 el('show').onclick = () => {
   const field = el('code')
   field.type = field.type === 'password' ? 'text' : 'password'
-  el('show').textContent = field.type === 'password' ? 'Show code' : 'Hide code'
+  el('show').textContent = field.type === 'password' ? 'Code anzeigen' : 'Code ausblenden'
 }
 async function copy(field, status) {
   try {
     await navigator.clipboard.writeText(el(field).value)
-    el(status).textContent = 'Copied.'
+    el(status).textContent = 'Kopiert.'
   } catch {
     if (field === 'script') el('manual').open = true
     else if (el(field).type === 'password') el('show').click()
     el(field).focus()
     el(field).select()
-    el(status).textContent = 'Use Ctrl+C or Command+C to copy the selected text.'
+    el(status).textContent = 'Kopieren Sie den markierten Text mit Strg+C oder ⌘+C.'
   }
 }
 el('copyCode').onclick = () => copy('code', 'codeStatus')

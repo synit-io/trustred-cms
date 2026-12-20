@@ -53,7 +53,7 @@ Use a computer so you can keep the setup assistant open in another tab.
 2. Open **Start-TrustRed.html** in a current browser. It works offline.
    Enter your unused website address without `https://` and choose your local
    time zone. For Germany choose **Europe/Berlin**.
-3. Click **Prepare my installation**. Save the private **Setup-Token** in your
+3. Click **Installation vorbereiten**. Save the private **Setup-Token** in your
    password manager **before** copying the server instructions. Keep this tab open.
    Each new preparation makes a different code. Only the matching pair works.
 
@@ -72,7 +72,7 @@ stays online even when you turn off your own computer.
   operator's address. Ask them to set up secure access before ordering.
 - **Backups** — turn them on. Agree on a separate off-server backup too.
 
-In the assistant click **Copy server instructions**. At Hetzner, paste the entire
+In the assistant click **Serveranweisungen kopieren**. At Hetzner, paste the entire
 text starting with `#!/bin/bash` into **Cloud config**. At another provider use
 the equivalent **cloud-init user data** field for a shell script. Leave the private
 setup code out of that field. If the field is missing, ask your operator for help
@@ -82,7 +82,7 @@ Review the recurring cost and click **Create** once. Installation starts on
 [first boot](https://docs.cloud-init.io/en/latest/explanation/format/user-data-script.html).
 You can connect your address while the server gets ready.
 
-**Already have an empty VPS?** Your operator can use **Download .sh** and the
+**Already have an empty VPS?** Your operator can use **.sh herunterladen** and the
 [existing server instructions](DEPLOYMENT.md#guided-installation-for-operators)
 instead. Use only one installation method.
 
@@ -103,7 +103,7 @@ Use a direct DNS record without another proxy for this setup.
 
 ## 4. Create your account
 
-Click **Open website setup** in the assistant. The address should look like
+Click **Einrichtung öffnen** in the assistant. The address should look like
 `https://new.example.org/setup`. DNS updates and the first
 [HTTPS certificate](https://caddyserver.com/docs/automatic-https) can take time.
 If the browser displays a security warning, **stop**. Never enter your code there.

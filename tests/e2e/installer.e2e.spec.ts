@@ -61,7 +61,7 @@ test('the source preview cannot distribute an unapproved installation', async ({
   await page.goto(pathToFileURL('deploy/installer.html').href)
   await page.locator('#host').fill('www.example.org')
   await page.locator('#prepare').click()
-  await expect(page.locator('#first')).toContainText('Preview')
+  await expect(page.locator('#first')).toContainText('Vorschau')
   await expect(page.locator('#code')).toHaveValue('')
   await expect(page.locator('#script')).toHaveValue('')
   await expect(page.locator('#download')).toBeHidden()

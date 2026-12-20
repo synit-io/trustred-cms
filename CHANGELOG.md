@@ -6,6 +6,7 @@ changes, not deployed instances.
 
 ## Unreleased
 
+- Provide a German offline installer for future promotions.
 - Add an isolated hourly practice site with a shared editor login, a linked
   course event, free registration, simulated checkout and a waiting list.
 
