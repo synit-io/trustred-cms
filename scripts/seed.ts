@@ -4,9 +4,11 @@ import { access, copyFile, mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { getPayload } from 'payload'
+import { createLocalReq, getPayload, type Payload } from 'payload'
+import { isDisposableDemo } from '../src/lib/trustred/courses/demo'
+import { maintainDemo } from '../src/lib/trustred/courses/demo-reset'
 
-import type { Media } from '../src/payload-types'
+import type { Media, PageCoursesBlock } from '../src/payload-types'
 import config from '../src/payload.config'
 import {
   defaultHomePage,
@@ -699,10 +701,20 @@ async function ensureHomePage(
     return
   }
 
+  const home = withHomeHeroImage(defaultHomePage, mediaIds)
+  const courses: PageCoursesBlock = {
+    blockType: 'courses',
+    headline: 'Unsere Kurse',
+    selection: 'upcoming',
+    limit: 3,
+    showAvailability: true,
+    showCatalogueLink: true,
+  }
   await payload.create({
     collection: 'pages',
     data: {
-      ...withHomeHeroImage(defaultHomePage, mediaIds),
+      ...home,
+      layout: isDisposableDemo() ? [...home.layout, courses] : home.layout,
       _status: 'published',
     },
   } as never)
@@ -935,12 +947,57 @@ async function seedCollectionIfEmpty(
   }
 }
 
+async function prepareDemoWorkspace(payload: Payload) {
+  const password = process.env.TRUSTRED_DEMO_LOGIN
+  if (!password) throw new Error('Start the disposable demo through its supervisor.')
+  const req = await createLocalReq({ context: { trustedUserProvisioning: true } }, payload)
+  await payload.create({
+    collection: 'users',
+    data: {
+      displayName: 'Demo Redaktion',
+      email: 'demo@example.test',
+      password,
+      roles: ['editor', 'operations', 'course-admin'],
+    },
+    req,
+  })
+  const { docs: [course] } = await payload.find({
+    collection: 'courses',
+    where: { slug: { equals: 'demo-erste-hilfe' } },
+    limit: 1,
+    depth: 0,
+    req,
+  })
+  if (!course) throw new Error('Missing demonstration course.')
+  await payload.create({
+    collection: 'events',
+    req,
+    data: {
+      title: 'Erste Hilfe zum Mitmachen',
+      slug: 'erste-hilfe-zum-mitmachen',
+      summary: 'Übungstermin mit direkter Kursanmeldung.',
+      eventType: 'oeffentlich',
+      visibility: 'public',
+      startsAt: course.startsAt,
+      endsAt: course.endsAt,
+      location: course.location,
+      registrationEnabled: true,
+      courseId: course.id,
+      demoSeedId: DEMO_SEED_ID,
+    },
+  })
+}
+
 export async function seedContent({ emptyMode = false }: { emptyMode?: boolean } = {}) {
   if (!emptyMode) {
     assertDemoContentAllowed('the starter demo content')
   }
 
   const payload = await getPayload({ config })
+
+  if (isDisposableDemo()) {
+    if (emptyMode || !(await maintainDemo('seed'))) throw new Error('Expected a new demo site.')
+  }
 
   await ensureGlobal(payload, emptyMode ? cleanSiteSettings : defaultSiteSettings)
   await ensureWarningPresets(payload)
@@ -960,6 +1017,7 @@ export async function seedContent({ emptyMode = false }: { emptyMode?: boolean }
   await seedCollectionIfEmpty(payload, 'crew', mediaIds)
   await seedCollectionIfEmpty(payload, 'equipment', mediaIds)
   await seedCollectionIfEmpty(payload, 'faqs', mediaIds)
+  if (isDisposableDemo()) await prepareDemoWorkspace(payload)
   await ensureHomePage(payload, mediaIds)
   await ensureManagedPages(payload)
 

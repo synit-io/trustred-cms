@@ -4,6 +4,7 @@ import { promisify } from 'node:util'
 import { NextResponse } from 'next/server'
 
 import { getManagementAccess } from '@/access/courses'
+import { demoDatabase, isDisposableDemo } from '@/lib/trustred/courses/demo'
 import { getPayloadClient } from '@/lib/trustred/cms'
 import { hasKnownClientAddress, resolveClientAddress } from '@/lib/trustred/client-address'
 import { logAuthEvent } from '@/lib/trustred/audit-logging'
@@ -71,6 +72,19 @@ export async function POST(request: Request) {
     credentials = native ? Object.fromEntries(await request.formData()) : await request.json()
   } catch {
     return NextResponse.json({ errors: [{ message: 'Invalid login request.' }] }, { status: 400 })
+  }
+
+  if (
+    native &&
+    isDisposableDemo() &&
+    credentials &&
+    typeof credentials === 'object' &&
+    'demo' in credentials &&
+    credentials.demo === 'start'
+  ) {
+    demoDatabase()
+    // Authenticate the disposable fixture through the ordinary login and session checks.
+    credentials = { email: 'demo@example.test', password: process.env.TRUSTRED_DEMO_LOGIN }
   }
 
   if (

@@ -269,16 +269,22 @@ Production operation belongs in the [self-hosting guide](DEPLOYMENT.md).
 
 ### Isolated Courses demo
 
+For the complete site, use the [hourly practice site](DEPLOYMENT.md#hourly-practice-site).
+It seeds the site, course block, linked event, sample registrations and
+a shared workspace on every container start. The image smoke test runs
+`bash tests/docker/demo.sh` with `CANDIDATE_IMAGE` set to the local image ID.
+The following developer workflow resets course records only.
+
 Use a fresh disposable working copy with no real provider or SMTP configuration.
 Export the normal local CMS settings and the values below in the same shell.
 Keep the database separate from any CMS that serves actual visitors. The
-daily schedule supports a single UTC hour and minute.
+default schedule resets on the hour. A fixed UTC hour and minute such as `0 3 * * *` still selects a daily reset.
 
 ```bash
 export DEMO_MODE=true NODE_ENV=development
 export TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000
 export DATABASE_URL="file:$(mktemp -d)/trustred-course-demo.sqlite"
-export DEMO_MODE_RESET_CRON='0 3 * * *'
+export DEMO_MODE_RESET_CRON='0 * * * *'
 npm run migrate
 npm run courses:demo -- seed
 npm run dev

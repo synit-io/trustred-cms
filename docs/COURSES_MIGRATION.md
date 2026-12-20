@@ -891,7 +891,9 @@ test restores a backup after a simulated disk-full write failure.
 
 The [local demo](DEVELOPMENT.md#isolated-courses-demo) requires its own marked
 database. Login can prefill the demo address but still requires authentication.
-Production rejects demo mode.
+Normal production installations reject demo mode. The separate
+[practice container](DEPLOYMENT.md#hourly-practice-site) requires temporary
+storage and a disposable account. Docker replaces its entire site hourly.
 
 ### 9.2 Release evidence
 

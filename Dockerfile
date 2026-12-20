@@ -11,7 +11,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN mkdir -p /app/data /app/media /app/public
 RUN PAYLOAD_SECRET=trustred-build-only-secret TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000 npm run build
-RUN npx esbuild scripts/seed.ts scripts/run-migrations.ts scripts/course-worker.ts \
+RUN npx esbuild scripts/demo-server.ts scripts/seed.ts scripts/run-migrations.ts scripts/course-worker.ts \
   scripts/course-health.ts scripts/import-courses.ts scripts/verify-courses.ts scripts/retire-course-input.ts \
   --bundle \
   --platform=node \

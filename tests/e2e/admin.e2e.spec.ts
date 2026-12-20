@@ -70,3 +70,12 @@ for (const scripting of ['disabled', 'interrupted'] as const) {
     }
   })
 }
+
+test('a normal site does not accept the disposable demo shortcut', async ({ request }) => {
+  const response = await request.post('http://localhost:3000/manage/auth/login', {
+    form: { demo: 'start' },
+    maxRedirects: 0,
+  })
+  expect(response.status()).toBe(400)
+  expect(response.headers()['set-cookie']).toBeUndefined()
+})

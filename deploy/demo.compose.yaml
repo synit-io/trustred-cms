@@ -1,0 +1,37 @@
+name: trustred-preview
+services:
+  demo:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    command: ['node', 'scripts/demo-server.js']
+    environment:
+      DEMO_MODE: 'true'
+      TRUSTRED_DISPOSABLE_DEMO: 'true'
+      DATABASE_URL: file:/app/data/trustred-course-demo.sqlite
+      TRUSTRED_PUBLIC_ORIGIN: ${DEMO_ORIGIN:-http://localhost:3080}
+      SITE_TIMEZONE: Europe/Berlin
+    # The demo supervisor exits on the hour. Docker discards both mounts on restart.
+    restart: unless-stopped
+    init: true
+    tmpfs:
+      - /app/data:uid=1001,gid=1001,mode=0700,size=256m
+      - /app/media:uid=1001,gid=1001,mode=0700,size=256m
+    networks: [preview]
+  # Only the proxy can reach the host. The CMS has no outbound Internet route.
+  preview-web:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ['caddy', 'reverse-proxy', '--from', ':3080', '--to', 'demo:3000']
+    restart: unless-stopped
+    depends_on:
+      demo:
+        condition: service_healthy
+    networks: [preview, default]
+    ports:
+      - '127.0.0.1:3080:3080'
+    tmpfs:
+      - /data
+      - /config
+networks:
+  preview:
+    internal: true

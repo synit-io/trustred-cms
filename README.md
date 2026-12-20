@@ -207,6 +207,23 @@ The demo includes homepage content, news, operations, events, vehicles, team
 members, warnings, FAQs, contact information, and recruiting content. A matching
 demo dataset is included with the project.
 
+### Run your own practice site
+
+From the repository folder on a computer with Docker, run:
+
+```sh
+docker compose -f deploy/demo.compose.yaml up -d --build --wait
+```
+
+Open [the practice site](http://localhost:3080/). Choose **Kurse ausprobieren**
+for free registration, a simulated payment or the waiting list. Choose
+**Demo-Zugang** to try editing pages and reviewing registrations.
+
+**Use fictional data only.** Everyone shares the workspace. Each full hour
+the demo briefly restarts, removes all edits and uploads and signs everyone
+out. No real payments or emails are sent. Your regular site is separate.
+[How to stop the demo or host it privately](docs/DEPLOYMENT.md#hourly-practice-site).
+
 ## First-run experience
 
 A fresh installation provides an interactive `/setup` process. When no user

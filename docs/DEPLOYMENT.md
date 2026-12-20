@@ -447,6 +447,48 @@ monitor readiness and container health through the installation's existing
 monitoring service. Automatic restart of unhealthy containers and off-host
 alert delivery require an external supervisor.
 
+## Hourly practice site
+
+Use this for training or evaluating TrustRed. It builds the demo from the
+checked-out source, so it works before the next image promotion. On a
+computer with Docker Compose, open the repository folder and run:
+
+```sh
+docker compose -f deploy/demo.compose.yaml up -d --build --wait
+```
+
+1. Open [localhost:3080](http://localhost:3080/). The first build can take several minutes.
+2. Select **Kurse ausprobieren**. Try **Erste Hilfe** for free registration,
+   **Rettung** for simulated checkout or **Atemschutz** for a full course.
+   Use an invented address such as `gast@example.test`.
+3. Select **Demo-Zugang → Demo-Redaktion öffnen**. Review the registrations
+   under **Kurse**, edit a page or inspect the linked first-aid event.
+   Visitors share a limited editor, operations and course administrator account.
+   They cannot administer users or site-wide settings.
+4. At the top of each UTC hour Docker restarts the practice site. Wait for it
+   to become ready, then refresh. Sessions, uploads and edits disappear.
+   A manual restart also resets the site.
+
+Stop it from the same directory with:
+
+```sh
+docker compose -f deploy/demo.compose.yaml down
+```
+
+Keep the separate Compose project and its temporary, memory-backed database
+and media mounts. The startup process requires empty storage and generates
+fresh session and login secrets each time. Docker's restart policy must stay
+enabled. No scheduler, production environment file, SMTP, PayPal or S3
+credentials are needed. Mail and payments are simulated. The CMS container
+has no external network route, so live data feeds are unavailable.
+
+For a staff workshop, put an access-controlled HTTPS reverse proxy in front
+of the loopback port and set `DEMO_ORIGIN` to the exact HTTPS origin before
+starting Compose. Preserve the browser host. Use a separate hostname from
+your real site. Anyone with access can edit shared content and see test data.
+Do not expose an unrestricted editor to the public. Never attach a production
+database or media folder. For a permanent site follow the [installation guide](QUICKSTART.md).
+
 ## Seeding and maintenance commands
 
 Choose one starting state when initializing an installation. Use the clean
@@ -553,7 +595,7 @@ catches up from the recorded checkpoint one date per cycle, up to 60 days.
 Only after local approval, set `TRUSTRED_COURSE_FAILURE_RETENTION=true` to
 retire unleased failed mail at least 30 days old at 03:00 UTC. This clears
 message content and prevents retry. Event keys and separate delivery logs
-remain. Demo resets are a separate later migration step.
+remain. The [hourly practice site](#hourly-practice-site) resets independently of this worker.
 
 ### Offline course transfer
 

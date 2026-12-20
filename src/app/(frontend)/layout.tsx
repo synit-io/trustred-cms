@@ -1,4 +1,5 @@
-import { isCourseDemo } from '@/lib/trustred/courses/demo'
+import Link from 'next/link'
+import { isCourseDemo, isDisposableDemo } from '@/lib/trustred/courses/demo'
 import React from 'react'
 import { CookieConsentManager } from '@/components/trustred/CookieConsentManager'
 import { getSiteSettings } from '@/lib/trustred/cms'
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata() {
   const settings = await getSiteSettings()
-  return createPublicMetadata(
+  const metadata = createPublicMetadata(
     {
       title: settings.siteName,
       summary: settings.taglineSecondary || settings.taglinePrimary,
@@ -17,6 +18,7 @@ export async function generateMetadata() {
     },
     settings.siteName,
   )
+  return isDisposableDemo() ? { ...metadata, robots: { index: false, follow: false } } : metadata
 }
 
 export default async function RootLayout(props: { children: React.ReactNode }) {
@@ -28,7 +30,21 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
         {isCourseDemo() && (
           <aside className="bg-amber-100 p-3 text-center text-neutral-900">
             Demo · Nur Testdaten und Adressen mit @example.test verwenden. Zahlungen und
-            E-Mail-Bestätigung werden simuliert. Die Kursdaten werden täglich zurückgesetzt.
+            E-Mail-Bestätigung werden simuliert.{' '}
+            {isDisposableDemo() ? (
+              <>
+                Alle Änderungen werden zur vollen Stunde gelöscht.{' '}
+                <Link className="underline" href="/kurse">
+                  Kurse ausprobieren
+                </Link>{' '}
+                ·{' '}
+                <Link className="underline" href="/manage/login">
+                  Demo-Zugang
+                </Link>
+              </>
+            ) : (
+              'Die Kursdaten werden regelmäßig zurückgesetzt.'
+            )}
           </aside>
         )}
         <div>{children}</div>

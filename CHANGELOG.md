@@ -6,6 +6,9 @@ changes, not deployed instances.
 
 ## Unreleased
 
+- Add an isolated hourly practice site with a shared editor login, a linked
+  course event, free registration, simulated checkout and a waiting list.
+
 - Package an offline setup assistant with approved CMS releases. Prepare a
   fresh Ubuntu VPS with Docker Compose, automatic HTTPS and a private
   first-administrator code. Add a plain-language EU hosting guide.

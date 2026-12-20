@@ -1,4 +1,4 @@
-import { isCourseDemo } from '@/lib/trustred/courses/demo'
+import { isCourseDemo, isDisposableDemo } from '@/lib/trustred/courses/demo'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
@@ -34,6 +34,25 @@ export default async function ManageLoginPage() {
               Zum Dashboard
             </Link>
           </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!user && isDisposableDemo()) {
+    return (
+      <div className="ff-section">
+        <div className="site-container max-w-xl">
+          <form method="post" action="/manage/auth/login" className="ff-card">
+            <h1 className="text-4xl">Demo ausprobieren</h1>
+            <p className="my-4">
+              Alle Gäste teilen sich diese Redaktion. Bitte keine persönlichen Daten eingeben. Zur
+              vollen Stunde beginnt die Demo mit den Beispieldaten von vorn.
+            </p>
+            <button type="submit" name="demo" value="start" className="ff-btn-accent">
+              Demo-Redaktion öffnen
+            </button>
+          </form>
         </div>
       </div>
     )

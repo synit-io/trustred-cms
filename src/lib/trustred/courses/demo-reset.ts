@@ -1,6 +1,6 @@
 import { createClient, type Transaction } from '@libsql/client'
 import { existsSync } from 'node:fs'
-import { demoDatabase } from './demo'
+import { demoDatabase, isDisposableDemo } from './demo'
 import { registrationFingerprint } from './registration'
 
 type Command = 'seed' | 'add' | 'reset' | 'scheduled'
@@ -15,30 +15,38 @@ const tables = [
   'courses',
 ]
 
-// The worker checks once per cycle and catches up after a missed daily slot.
+// The worker checks once per cycle and catches up after a missed slot.
 function latestReset(now: Date) {
-  const match = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(
-    process.env.DEMO_MODE_RESET_CRON ?? '0 3 * * *',
+  const match = /^(\d{1,2}) (\d{1,2}|\*) \* \* \*$/.exec(
+    process.env.DEMO_MODE_RESET_CRON ?? '0 * * * *',
   )
   if (!match || Number(match[1]) > 59 || Number(match[2]) > 23)
-    throw new Error('Expected daily UTC demo schedule.')
+    throw new Error('Expected hourly or daily UTC demo schedule.')
   const slot = new Date(now)
-  slot.setUTCHours(Number(match[2]), Number(match[1]), 0, 0)
-  if (slot > now) slot.setUTCDate(slot.getUTCDate() - 1)
+  const hourly = match[2] === '*'
+  slot.setUTCHours(hourly ? now.getUTCHours() : Number(match[2]), Number(match[1]), 0, 0)
+  if (slot > now) slot.setUTCHours(slot.getUTCHours() - (hourly ? 1 : 24))
   return slot.toISOString()
 }
 
 async function seed(tx: Transaction, now: Date) {
-  for (const paid of [false, true]) {
-    const start = now.getTime() + (paid ? 14 : 7) * 86400000
+  const examples = [
+    { title: 'Erste Hilfe', slug: 'erste-hilfe', paid: false, full: false },
+    { title: 'Rettung', slug: 'rettung', paid: true, full: false },
+  ]
+  if (isDisposableDemo())
+    examples.push({ title: 'Atemschutz', slug: 'atemschutz', paid: false, full: true })
+  for (const [index, { title, slug, paid, full }] of examples.entries()) {
+    const start = now.getTime() + (index + 1) * 7 * 86400000
     const result = await tx.execute({
       sql: `INSERT INTO courses (title,slug,description,location,starts_at,ends_at,capacity,waiting_list_enabled,pricing_type,fee_amount_cents,fee_currency,status)
-      VALUES (?,?,'Nur für Übungen','Musterstadt',?,?,12,1,?,?,?,'active') RETURNING id`,
+      VALUES (?,?,'Nur für Übungen','Musterstadt',?,?,?,1,?,?,?,'active') RETURNING id`,
       args: [
-        paid ? 'Demo · Rettung' : 'Demo · Erste Hilfe',
-        'demo-' + crypto.randomUUID(),
+        'Demo · ' + title,
+        'demo-' + (isDisposableDemo() ? slug : crypto.randomUUID()),
         new Date(start).toISOString(),
         new Date(start + 7200000).toISOString(),
+        full ? 1 : 12,
         paid ? 'paid' : 'free',
         paid ? 2500 : null,
         paid ? 'EUR' : null,
@@ -62,7 +70,7 @@ async function seed(tx: Transaction, now: Date) {
     const at = now.toISOString()
     await tx.execute({
       sql: `INSERT INTO course_registrations(course_id,reservation_id,first_name,last_name,email,street,house_number,postal_code,city,consent_accepted,submitted_at,double_opt_in_requested_at,double_opt_in_confirmed_at,status,payment_status,payment_provider,payment_amount_cents,payment_currency,payment_paid_at)
-      VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,'pending_review',?,?,?,?,?)`,
+      VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)`,
       args: [
         id,
         reservation.rows[0].id,
@@ -76,6 +84,7 @@ async function seed(tx: Transaction, now: Date) {
         at,
         at,
         at,
+        full ? 'approved' : 'pending_review',
         paid ? 'paid' : 'not_required',
         paid ? 'demo' : null,
         paid ? 2500 : null,
@@ -87,6 +96,8 @@ async function seed(tx: Transaction, now: Date) {
 }
 
 export async function maintainDemo(command: Command, now = new Date()) {
+  if (isDisposableDemo() && command !== 'seed')
+    throw new Error('Restart the disposable demo instead.')
   const url = demoDatabase()
   if (!existsSync(url.slice(5))) throw new Error('Migrate the empty demo database first.')
   const client = createClient({ url })

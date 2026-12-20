@@ -9,7 +9,7 @@ import { getPayload, createLocalReq } from 'payload'
 import { it, expect, vi } from 'vitest'
 
 import { maintainDemo } from '@/lib/trustred/courses/demo-reset'
-import { demoFile } from '@/lib/trustred/courses/demo'
+import { demoFile, nextDemoHour } from '@/lib/trustred/courses/demo'
 import { submitRegistration } from '@/lib/trustred/courses/registration'
 import { getPublicCourse } from '@/lib/trustred/courses/public'
 
@@ -70,11 +70,19 @@ it('seeds only a fresh local demo, simulates checkout and resets only its own co
       expect(await maintainDemo('scheduled', new Date('2099-01-03T02:59:00Z'))).toBe(false)
       expect((await db.execute('SELECT id FROM courses')).rows).toHaveLength(2)
       expect((await db.execute('SELECT question FROM faqs')).rows).toEqual([{ question: 'Keep' }])
+      vi.stubEnv('DEMO_MODE_RESET_CRON', undefined)
+      expect(await maintainDemo('scheduled', new Date('2099-01-03T03:00:00Z'))).toBe(true)
+      expect(await maintainDemo('scheduled', new Date('2099-01-03T03:59:59Z'))).toBe(false)
+      expect(await maintainDemo('scheduled', new Date('2099-01-03T04:00:00Z'))).toBe(true)
       expect(await maintainDemo('reset')).toBe(true)
       await db.execute("UPDATE courses SET source_id='legacy',legacy_id=slug")
       await expect(maintainDemo('reset')).rejects.toThrow('Imported')
       vi.stubEnv('NODE_ENV', 'production')
       await expect(maintainDemo('reset')).rejects.toThrow('dedicated')
+      vi.stubEnv('TRUSTRED_DISPOSABLE_DEMO', 'true')
+      await expect(maintainDemo('seed')).rejects.toThrow('dedicated')
+      await expect(maintainDemo('reset')).rejects.toThrow('Restart')
+      vi.stubEnv('TRUSTRED_DISPOSABLE_DEMO', undefined)
       vi.stubEnv('NODE_ENV', 'test')
       vi.stubEnv('DEMO_MODE', 'false')
       await expect(maintainDemo('reset')).rejects.toThrow('dedicated')
@@ -91,3 +99,9 @@ it('seeds only a fresh local demo, simulates checkout and resets only its own co
     await rm(root, { recursive: true, force: true })
   }
 }, 60000)
+
+it('schedules a new disposable site on the next full hour, including midnight', () => {
+  const hour = Date.parse('2026-03-29T00:00:00Z')
+  expect(nextDemoHour(hour - 1)).toBe(hour)
+  expect(nextDemoHour(hour)).toBe(hour + 3600000)
+})
