@@ -59,3 +59,12 @@ jobs:
             release.json
             Start-TrustRed.html
           if-no-files-found: error
+
+  publish-installer:
+    needs: promote
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

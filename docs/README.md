@@ -20,6 +20,8 @@ commercial licensing are available from synit.io.
 
 ## Developer guides
 
+- [Edit and preview the project website](DEVELOPMENT.md#project-website)
+
 - [Architecture](ARCHITECTURE.md)
 - [Development](DEVELOPMENT.md)
 - [HTTP API](API.md)
@@ -34,6 +36,6 @@ Follow the [candidate and production procedure](DEPLOYMENT.md#courses-release-ve
 to match the import format, CMS commit and promoted digest. Production registration
 currently supports free courses. Live PayPal orders and captures are blocked.
 
-The official container image will be published as
+The official container image is available as
 [`synitio/trustred-cms`](https://hub.docker.com/r/synitio/trustred-cms) on Docker
 Hub.

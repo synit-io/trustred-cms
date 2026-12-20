@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>{{title}} · TrustRed CMS</title>
+    <link rel="icon" href="{{root}}shield.ico" />
+    <link rel="stylesheet" href="{{root}}site.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Zum Inhalt</a>
+    <header>
+      <div class="wrap bar">
+        <a class="logo" href="{{root}}index.html"
+          ><img src="{{root}}shield.ico" width="38" height="42" alt="" />Trust<span>Red</span>
+          <b>CMS</b></a
+        >
+        <nav aria-label="Hauptnavigation">{{nav}}</nav>
+        <a class="repository" href="https://github.com/synit-io/trustred-cms">GitHub ↗</a>
+        <a class="button" href="{{root}}download/index.html"
+          ><svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
+          >Download</a
+        >
+      </div>
+    </header>
+    <main id="content" tabindex="-1">{{content}}</main>
+    <footer>
+      <div class="wrap foot">
+        <div>
+          <strong>TrustRed CMS</strong><br />Entwicklung und Betreuung durch
+          <a href="https://www.synit.io/products/trustred">synit.io ↗</a>
+        </div>
+        <nav aria-label="Fußbereich">
+          <a href="{{root}}docs/index.html">Dokumentation</a>
+          <a href="{{root}}docs/changelog/index.html">Änderungen</a>
+          <a href="{{root}}docs/license/index.html">Lizenz</a>
+          <a href="https://github.com/synit-io/trustred-cms">Quellcode ↗</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

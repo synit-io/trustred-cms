@@ -6,6 +6,8 @@ changes, not deployed instances.
 
 ## Unreleased
 
+- Build the German product, project and documentation website from Markdown.
+  Publish the verified installer and ZIP to GitHub Pages after promotion.
 - Provide a German offline installer for future promotions.
 - Add an isolated hourly practice site with a shared editor login, a linked
   course event, free registration, simulated checkout and a waiting list.

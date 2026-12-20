@@ -13,10 +13,11 @@ deployment in one application.
 
 **Free for noncommercial use. Source-available. Self-hostable.**
 
+[Project site](https://synit-io.github.io/trustred-cms/) ·
 [🌐 TrustRed by synit.io](https://www.synit.io/products/trustred) ·
 [Live demo](https://demo-cms.trust-red.de/) ·
 [🐳 Docker Hub](https://hub.docker.com/r/synitio/trustred-cms) ·
-[📖 Documentation](docs/README.md) ·
+[Documentation](https://synit-io.github.io/trustred-cms/docs/) ·
 [⚖️ License](LICENSE) ·
 [👥 Discord Community](https://www.synit.io/discord)
 
@@ -24,7 +25,12 @@ deployment in one application.
 
 ## Launch your first website
 
-**[Start here — choose hosting and set up your site](docs/QUICKSTART.md)**
+**[Download the TrustRed installer](https://synit-io.github.io/trustred-cms/download/)** ·
+[Direct ZIP download](https://synit-io.github.io/trustred-cms/Start-TrustRed.zip) ·
+[Choose hosting and follow the setup guide](docs/QUICKSTART.md)
+
+No GitHub account is required. Extract the ZIP if you chose it, then open
+`Start-TrustRed.html` in your browser.
 
 The offline assistant prepares a new server from your domain and time zone.
 Paste the instructions when you create the server, connect your address and
@@ -246,6 +252,14 @@ not replace:
 
 Warning integrations and operation information are intended for public website
 and information use.
+
+## Project website
+
+[Explore the product](https://synit-io.github.io/trustred-cms/product/),
+[read about the project](https://synit-io.github.io/trustred-cms/project/) or
+[visit synit.io](https://www.synit.io/products/trustred). The German site builds from
+[Markdown in this repository](website/). See the [build instructions](docs/DEVELOPMENT.md#project-website)
+to preview changes locally.
 
 ## Technical documentation
 

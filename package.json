@@ -27,7 +27,8 @@
     "test": "cross-env-shell NODE_OPTIONS=--no-deprecation \"npm run test:int && npm run test:e2e\"",
     "test:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
-    "verify:starter": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/verify-starter-content.ts"
+    "verify:starter": "cross-env NODE_OPTIONS=--no-deprecation node --import=tsx/esm ./scripts/verify-starter-content.ts",
+    "pages:build": "node website/build.ts"
   },
   "dependencies": {
     "@payloadcms/db-sqlite": "3.97.0",
@@ -64,6 +65,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsdom": "31.3.0",
+    "marked": "14.0.0",
     "oxlint": "^1.98.0",
     "prettier": "^3.10.3",
     "tsx": "4.23.16",

@@ -32,13 +32,38 @@ The production workflow prepares `Start-TrustRed.html` before updating
 the workflow uploads the installer and `release.json` together. If the upload
 fails, check the registry before retrying. The alias may already have moved.
 
-Retain both files outside the expiring Actions artifacts. Before announcing
-the installer, provide a stable HTTPS download from a trusted site and check
-that it works without signing in. Check the successful promotion
-and matching commit. The installer embeds the approved image digest and
-a pinned Caddy image. Review both when preparing future releases. Only
-promotions containing this workflow supply the assistant. Never substitute
-a candidate or the source preview.
+### Project website and public installer downloads
+
+Once enabled, [GitHub Pages](https://synit-io.github.io/trustred-cms/) serves the
+project and product pages, the documentation and the
+[HTML assistant](https://synit-io.github.io/trustred-cms/Start-TrustRed.html),
+[ZIP download](https://synit-io.github.io/trustred-cms/Start-TrustRed.zip)
+and [SHA-256 checksums](https://synit-io.github.io/trustred-cms/SHA256SUMS)
+without sign-in. These URLs survive Actions artifact expiry. Retain the
+installer and release record separately for recovery. No acceptance records,
+site settings or setup codes are published to Pages.
+
+1. In repository **Settings → Pages**, choose **GitHub Actions** as the source.
+2. For the first deployment, open **Actions → Publish TrustRed site →
+   Run workflow** on `main`. Enter the numeric run ID for the successful
+   **Promote verified CMS candidate** run that produced the current `latest`.
+   Use the promotion run, not the candidate build. This does not move Docker tags.
+3. Future promotions publish automatically. The Pages job checks the promotion
+   run, manifest and current Docker Hub digest. A failure can leave the prior
+   download online. Check the registry and repeat step 2 while the matching
+   release artifact is still available.
+
+Changes to the [Markdown site](DEVELOPMENT.md#project-website) on `main`
+also trigger deployment. These builds preserve the public installer after
+checking its checksum and image digest against Docker Hub. If no public
+checksums exist yet, the workflow looks up the latest successful promotion.
+If verification fails, the workflow stops before deployment.
+
+After deployment check the public ZIP and HTML against the archived installer
+without signing in. The assistant embeds the promoted image digest and a
+pinned Caddy image. Review both when preparing future releases.
+
+### Fresh server setup
 
 The generated Bash script runs once as root. Use provider cloud-init or copy
 the downloaded script to a fresh Ubuntu 24.04 LTS AMD64 server, inspect it

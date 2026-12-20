@@ -250,6 +250,35 @@ editorial workflows:
 npm run test:e2e
 ```
 
+## Project website
+
+Edit `website/index.md`, `website/product.md`, `website/project.md` and
+`website/download.md` for the German public site. Maintain the German
+guides, changelog, contribution guide and license explanation in `website/docs/`.
+Update them alongside changes to the corresponding engineering documents in
+`docs/` and the repository root. The full license in `LICENSE` remains authoritative.
+The offline assistant comes from `deploy/installer.html` at promotion time. To publish another guide, add its source, route,
+navigation label and group to the explicit list in `website/build.ts`. Unlisted
+Markdown stays private to the checkout or repository.
+
+Use ordinary Markdown links between source files. The builder resolves them
+relative to the project path and checks section links. Use two horizontal
+rules in the homepage source to separate the introduction, task list and
+project background. The common template is `website/layout.html` and the
+responsive styles are in `website/site.css`.
+
+With the project Node version and dependencies installed, run:
+
+```sh
+npm run pages:build
+```
+
+Open `out/pages/index.html` in your browser. The preview builds static pages
+without network access. The three release downloads are attached separately
+by CI. Keep generated output out of source control. The build runs on pull
+requests and pushes. The [Pages deployment procedure](DEPLOYMENT.md#project-website-and-public-installer-downloads)
+covers publishing and recovery.
+
 ## Docker development
 
 Build the local image:

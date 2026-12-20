@@ -44,12 +44,10 @@ of the website with separate disks will not work for this setup.
 Have your domain account, a password manager and your hosting account ready.
 Use a computer so you can keep the setup assistant open in another tab.
 
-1. Get **Start-TrustRed.html** from your organization's approved TrustRed release.
-   If downloading it yourself, sign in to GitHub, open the latest successful
-   [production promotion](https://github.com/synit-io/trustred-cms/actions/workflows/promote.yml)
-   and download the **release-…** ZIP under **Artifacts**. Extract it and keep
-   `release.json` with your records. If the file is missing or expired, ask the
-   release maintainer for the approved package. The source template is a preview.
+1. Visit the [installer download page](https://synit-io.github.io/trustred-cms/download/)
+   and select **Assistent herunterladen**. No account is needed. If your browser
+   blocks the file, [download the ZIP](https://synit-io.github.io/trustred-cms/Start-TrustRed.zip)
+   and extract it first. Download a fresh copy for each new site.
 2. Open **Start-TrustRed.html** in a current browser. It works offline.
    Enter your unused website address without `https://` and choose your local
    time zone. For Germany choose **Europe/Berlin**.

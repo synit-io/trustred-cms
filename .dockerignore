@@ -1,6 +1,7 @@
 .git/
 .gitignore
 .next/
+out/
 .prettierrc.json
 .vscode/
 .yarnrc
