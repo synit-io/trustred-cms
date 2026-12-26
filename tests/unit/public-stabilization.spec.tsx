@@ -1,4 +1,4 @@
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { safeTheme, validThemeColor } from '@/lib/trustred/theme'
 import { checkWarningFreshness } from '@/lib/trustred/warnings'
@@ -88,7 +88,7 @@ it('retains paid checkout inputs after a rejected request and focuses the explan
   fireEvent.click(screen.getByRole('button'))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe('Preis geändert')
-  expect(document.activeElement).toBe(alert)
+  await waitFor(() => expect(document.activeElement).toBe(alert))
   expect(screen.getByDisplayValue('Test')).toBeTruthy()
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(fetch.mock.calls[0][1].headers.Accept).toBe('application/json')
