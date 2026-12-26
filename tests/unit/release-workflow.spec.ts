@@ -15,6 +15,47 @@ import { dirname, join } from 'node:path'
 import { it, expect } from 'vitest'
 
 const workflow = readFileSync('.github/workflows/ci-main.yml', 'utf8')
+const scope = workflow.split('id: scope')[1].split('      - name: Setup Node')[0]
+
+it('limits reduced checks to documentation-only pull requests', () => {
+  expect(scope).toContain("if: github.event_name == 'pull_request'")
+  expect(scope).toContain('git diff --quiet --no-renames "$BASE_SHA" HEAD -- .')
+  expect(workflow).toContain("if: needs.check.outputs.docs_only != 'true'")
+  expect(workflow).toContain('needs: e2e')
+  expect(workflow).toContain('npm run test:int -- tests/unit/installer-pages.spec.ts')
+})
+
+it.each([
+  ['README.md', true],
+  ['docs/DEVELOPMENT.md', true],
+  ['website/docs/DEVELOPMENT.md', true],
+  ['website/build.ts', false],
+  ['src/README.md', false],
+  ['.github/workflows/ci-main.yml', false],
+  ['docs/design.md\nother.ts', false],
+] as const)('checks the CI path filters for %s', (file, docsOnly) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ci-scope-'))
+  try {
+    // Apply the workflow's Git pathspecs to a mixed working tree without creating commits.
+    mkdirSync(dirname(join(cwd, file)), { recursive: true })
+    writeFileSync(join(cwd, file), '')
+    writeFileSync(join(cwd, 'CHANGELOG.md'), '')
+    const filters = scope.split('HEAD -- ')[1].split('; then')[0]
+    const result = spawnSync(
+      '/bin/bash',
+      ['-ec', `git init -q && git ls-files --others -- ${filters}`],
+      {
+        cwd,
+        encoding: 'utf8',
+      },
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout === '').toBe(docsOnly)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
 const gate = workflow
   .split('      - name: Verify release reference')[1]
   .split('      - name: Login')[0]

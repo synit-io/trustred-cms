@@ -15,6 +15,11 @@ Before submitting, run `npm run lint`, `npx tsc --noEmit`, `npm run test:int`, a
 changes. Generate Payload types after schema changes and regenerate the admin
 import map after component changes. Include migrations for stored-data changes.
 
+For pull requests that change only Markdown under `docs/` or `website/`, or
+the root README, changelog, or contribution guide, CI builds the site and runs
+the installer and Pages unit tests. Mixed changes, pushes to `main`, and
+manual runs keep the full checks.
+
 Use Conventional Commits with a short description of what changed and a body
 explaining why. The Git history is the source for the structured changelog.
 Do not include secrets, local databases, generated test reports, or unrelated
