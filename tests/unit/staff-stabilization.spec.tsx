@@ -143,7 +143,7 @@ it('recovers keyboard focus and permits retry after throttling and failed transp
     fireEvent.submit(form)
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(label))
     expect(password.value).toBe('')
-    expect(document.activeElement).toBe(screen.getByRole('alert'))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('alert')))
   }
   expect(screen.getByRole('link', { name: 'Passwort vergessen?' }).getAttribute('href')).toBe(
     '/admin/forgot',
