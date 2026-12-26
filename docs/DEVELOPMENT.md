@@ -217,8 +217,14 @@ seed commands, demo rendering, login cookies, media upload/resizing/delivery,
 unsafe SVG rejection, invalid seed-password account preservation, and Docker
 health checks. Validation used disposable databases and containers.
 
-Vitest runs utility tests from `tests/unit` and integration tests from
-`tests/int`. Both suites use dedicated temporary SQLite databases. Playwright
+Vitest runs TypeScript tests in Node and uses jsdom for `.spec.tsx` component
+tests. Use `npm run test:int -- tests/int/course-events.int.spec.ts` for one
+file or `npm run test:int -- --project=dom` for the component suite. Run the
+full suite before submitting. Vitest caps parallelism at five workers because
+some tests launch additional processes. Use `--maxWorkers=2` after `--` for
+less memory use. Payload prints warnings and errors during Vitest runs.
+
+Both suites use dedicated temporary SQLite databases. Playwright
 workers inherit one dedicated suite database through `TRUSTRED_E2E_DATABASE_URL`.
 Neither test runner reuses `DATABASE_URL` from `.env`. Tests include deterministic
 query-count checks for feed rendering instead of machine-dependent timing limits.
