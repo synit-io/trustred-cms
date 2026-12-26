@@ -90,6 +90,12 @@
     "cross-spawn": "7.1.2",
     "monaco-editor": {
       "dompurify": "3.5.1"
+    },
+    "payload": {
+      "tsx": "4.23.16"
+    },
+    "@payloadcms/graphql": {
+      "tsx": "4.23.16"
     }
   }
 }
