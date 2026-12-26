@@ -52,7 +52,7 @@ jobs:
       - name: Package the installer and promote the verified digest without rebuilding
         run: bash .github/rolling-release.sh promote
       - name: Retain release record
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}
           path: |

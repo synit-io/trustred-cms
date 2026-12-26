@@ -194,7 +194,7 @@ jobs:
         run: bash .github/rolling-release.sh candidate
       - name: Retain candidate manifest
         if: steps.release.outputs.publish == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: candidate.json
