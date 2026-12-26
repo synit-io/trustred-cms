@@ -1,6 +1,8 @@
 .git/
 .gitignore
 .next/
+*.tsbuildinfo
+next-env.d.ts
 out/
 .prettierrc.json
 .vscode/
@@ -8,6 +10,7 @@ out/
 _examples_/
 data/
 docs/
+website/**/*.md
 node_modules/
 .DS_Store
 .env*
@@ -16,6 +19,7 @@ Dockerfile
 docker-compose.yml
 AGENTS.md
 CHANGELOG.md
+CONTRIBUTING.md
 WORK.md
 README.md
 
