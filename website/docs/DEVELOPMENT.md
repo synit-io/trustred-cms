@@ -51,6 +51,12 @@ Dieser Entwicklungsmodus betrifft nur Kursdaten. Verwenden Sie weder echte Mail-
 - Prüfen Sie Abhängigkeiten mit `npm run audit:dependencies`. Verwenden Sie für einen Containerbau `npm run docker:build`.
 - Proben Sie Import, wiederholten Import, Migration und Wiederherstellung mit synthetischen Daten und deaktivierten externen Diensten. Prüfen Sie den Hintergrunddienst getrennt von der Website.
 
+### CI-Läufe vergleichen
+
+In der **Summary** eines Laufs von `CI (main)` stehen die Messwerte für jeden ausgeführten Job. Vergleichen Sie denselben Job mit ähnlichem Prüfumfang. Die CPU-Zeit in Sekunden umfasst alle Kerne und kann die Laufzeit übersteigen. Der höchste RAM-Wert in MiB ergibt sich aus dem gesamten abzüglich des verfügbaren Arbeitsspeichers. Die Messung erfolgt einmal pro Sekunde und kann kurze Spitzen übersehen.
+
+Die Messung erfasst den gesamten Runner einschließlich Docker und Hintergrunddiensten. Sie beginnt vor dem Checkout und endet beim Bericht. Wartezeit, Einrichtung des Runners und abschließende Aufräumarbeiten zählen nicht mit. Auch nach fehlgeschlagenen Prüfungen wird der Bericht ausgeführt. Bei einem Abbruch kann er fehlen.
+
 ## Projektwebsite
 
 Bearbeiten Sie die deutschen Markdown-Dateien in `website/` und `website/docs/`. Neue Seiten benötigen einen Eintrag in `website/build.ts` mit Pfad, Adresse, Titel und Gruppe. Verknüpfen Sie die Quelldateien relativ. Trennen Sie auf der Startseite die drei Bereiche durch zwei horizontale Linien. Vorlage und Gestaltung liegen in `website/layout.html` und `website/site.css`.

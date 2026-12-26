@@ -196,7 +196,24 @@ npm run verify:starter
 
 ## Verification
 
-Recommended checks:
+### Comparing CI runs
+
+Open the **Summary** tab of a `CI (main)` run. Each job that runs appends a row
+to the summary and logs the same values in **Summarize runner usage**. Compare
+the same job and workload across runs. Documentation-only pull requests run
+fewer checks than pushes to `main`.
+
+- **CPU time (s)** sums busy time across all cores, so it can exceed elapsed time.
+- **Peak RAM (MiB)** is the largest sample of Linux total minus available memory,
+  taken once a second. Short spikes can be missed.
+- **Elapsed (s)** covers the first measurement before checkout through the
+  reporting step. It excludes queue time, runner setup and post-job cleanup.
+
+The measurements include the entire hosted runner, including Docker and
+background services. A failed check still triggers the report. An interrupted
+job may have no summary. Measurement failures do not block CI.
+
+### Local checks
 
 ```bash
 npx tsc --noEmit
