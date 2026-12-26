@@ -36,6 +36,22 @@ jobs:
       TRUSTRED_PUBLIC_ORIGIN: http://localhost:3000
 
     steps:
+      - &start_metrics
+        name: Start measuring runner usage
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/ci-metrics"
+          cd "$RUNNER_TEMP/ci-metrics"
+          cat /proc/uptime > start
+          head -n 1 /proc/stat > cpu
+          # Keep sampling across steps without holding the runner's output streams open.
+          (
+            while [[ -f start && ! -e stop ]]; do
+              awk '/^MemTotal:/ { total = $2 } /^MemAvailable:/ { print total - $2; exit }' /proc/meminfo
+              sleep 1
+            done
+          ) </dev/null > ram 2>/dev/null &
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -102,6 +118,38 @@ jobs:
           npm run seed:empty
           npm run build
 
+      - &report_metrics
+        name: Summarize runner usage
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/ci-metrics"
+          touch stop
+          read -r start _ < start
+          read -r end _ < /proc/uptime
+          # Sum user, nice, system, IRQ and soft IRQ ticks across all cores.
+          # Guest CPU time is already counted in user and nice.
+          awk -v job="$GITHUB_JOB" -v hz="$(getconf CLK_TCK)" -v start="$start" -v end="$end" '
+            $1 == "cpu" && NF >= 8 {
+              readings++
+              ticks = $2 + $3 + $4 + $7 + $8
+              if (FILENAME == "cpu") initial = ticks
+              else used = ticks - initial
+            }
+            FILENAME == "ram" && $1 > peak { peak = $1 }
+            END {
+              if (hz <= 0 || readings != 2 || used < 0 || !peak || end < start) {
+                print "::warning::Incomplete runner measurements" > "/dev/stderr"
+                exit 1
+              }
+              print "| CI job | CPU time (s) | Peak RAM (MiB) | Elapsed (s) |"
+              print "| --- | ---: | ---: | ---: |"
+              printf "| %s | %.2f | %.1f | %.2f |\n\n", job, used / hz, peak / 1024, end - start
+              print "Runner-wide from before checkout to this step. CPU time sums all cores. RAM sampled every second."
+            }
+          ' cpu /proc/stat ram | tee -a "$GITHUB_STEP_SUMMARY"
+
   e2e:
     name: End-to-End Tests
     runs-on: ubuntu-latest
@@ -110,6 +158,8 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      - *start_metrics
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -128,6 +178,8 @@ jobs:
       - name: Run e2e suite
         run: npm run test:e2e
 
+      - *report_metrics
+
   docker:
     name: Build and smoke-test Docker image
     runs-on: ubuntu-latest
@@ -135,6 +187,8 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      - *start_metrics
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -199,3 +253,5 @@ jobs:
           name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: candidate.json
           if-no-files-found: error
+
+      - *report_metrics
