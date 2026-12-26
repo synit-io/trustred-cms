@@ -95,6 +95,10 @@ getSiteTimeZone()
 const storagePlugin = getStoragePlugin()
 
 export default buildConfig({
+  // Keep warnings and errors visible without printing every fixture mutation.
+  ...(process.env.NODE_ENV === 'test' && process.env.VITEST
+    ? { logger: { options: { level: 'warn' } } }
+    : {}),
   admin: {
     user: Users.slug,
     importMap: {

@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -5,8 +6,23 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   test: {
-    environment: 'jsdom',
+    // Payload suites start additional Node processes for migration and recovery checks.
+    maxWorkers: availableParallelism() > 5 ? 5 : undefined,
     setupFiles: ['./vitest.setup.ts'],
-    include: ['tests/int/**/*.int.spec.ts', 'tests/unit/**/*.spec.ts', 'tests/unit/**/*.spec.tsx'],
+    projects: [
+      {
+        test: {
+          name: 'node',
+          include: ['tests/int/**/*.int.spec.ts', 'tests/unit/**/*.spec.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: ['tests/unit/**/*.spec.tsx'],
+        },
+      },
+    ],
   },
 })
