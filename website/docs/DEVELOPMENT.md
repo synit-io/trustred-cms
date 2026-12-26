@@ -47,7 +47,7 @@ Dieser Entwicklungsmodus betrifft nur Kursdaten. Verwenden Sie weder echte Mail-
 - Erzeugen Sie nach Schemaänderungen mit `npm run generate:types` die Typen und nach Komponentenänderungen mit `npm run generate:importmap` die Zuordnungen für Payload.
 - Für einzelne Änderungen genügt zunächst die passende Testdatei, etwa `npm run test:int -- tests/int/course-events.int.spec.ts`. Die Komponententests starten Sie mit `npm run test:int -- --project=dom`. Vitest verwendet höchstens fünf parallele Testprozesse. Bei wenig Arbeitsspeicher können Sie die Zahl mit `npm run test:int -- --maxWorkers=2` weiter begrenzen.
 - Prüfen Sie Format, Typen und Funktion mit `npm run lint`, `npx tsc --noEmit`, `npm run test:int` und `npm run build`.
-- Testen Sie Oberflächen und Anmeldung mit `npm run test:e2e`. Nutzen Sie isolierte Testdatenbanken. Prüfen Sie mit `npm run verify:starter` die Ausgangsinhalte.
+- Installieren Sie Chromium mit `npx playwright install --no-shell chromium` und wiederholen Sie den Schritt nach Playwright-Updates. Testen Sie Oberflächen und Anmeldung mit `npm run test:e2e`. Die Tests teilen sich eine isolierte Datenbank und laufen nacheinander. Mit `npm run test:installer` prüfen Sie den Installationsassistenten einzeln ohne CMS-Start. Prüfen Sie mit `npm run verify:starter` die Ausgangsinhalte.
 - Prüfen Sie Abhängigkeiten mit `npm run audit:dependencies`. Verwenden Sie für einen Containerbau `npm run docker:build`.
 - Proben Sie Import, wiederholten Import, Migration und Wiederherstellung mit synthetischen Daten und deaktivierten externen Diensten. Prüfen Sie den Hintergrunddienst getrennt von der Website.
 

@@ -249,12 +249,19 @@ remove them once upstream dependency ranges and the resolved lockfile carry
 patched versions. Exercise the Payload editor and server-side rich-text
 conversion when changing its DOM dependency.
 
-Run end-to-end tests when changing frontend routes, authentication, setup, or
-editorial workflows:
+Install the pinned Chromium browser once and repeat after Playwright upgrades.
+Run the end-to-end suite when changing frontend routes, authentication, setup,
+or editorial workflows.
 
 ```bash
+npx playwright install --no-shell chromium
 npm run test:e2e
 ```
+
+For offline installer changes, `npm run test:installer` runs the two Chromium
+checks against local files without starting Next.js or seeding a database.
+The full suite still includes them. It uses one worker because the CMS tests
+change settings in a shared database.
 
 ## Project website
 
