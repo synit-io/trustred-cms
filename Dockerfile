@@ -5,9 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --strict-peer-deps --engine-strict --strict-allow-scripts
 
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+FROM deps AS builder
 COPY . .
 RUN mkdir -p /app/data /app/media /app/public
 RUN PAYLOAD_SECRET=trustred-build-only-secret TRUSTRED_PUBLIC_ORIGIN=http://localhost:3000 npm run build
