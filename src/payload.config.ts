@@ -93,12 +93,11 @@ const publicOrigin = getPublicOrigin()
 validateStorageEnvironment()
 getSiteTimeZone()
 const storagePlugin = getStoragePlugin()
+const isVitest = process.env.NODE_ENV === 'test' && Boolean(process.env.VITEST)
 
 export default buildConfig({
-  // Keep warnings and errors visible without printing every fixture mutation.
-  ...(process.env.NODE_ENV === 'test' && process.env.VITEST
-    ? { logger: { options: { level: 'warn' } } }
-    : {}),
+  // Background telemetry and type generation can outlive a disposable worker's database.
+  ...(isVitest ? { logger: { options: { level: 'warn' } }, telemetry: false } : {}),
   admin: {
     user: Users.slug,
     importMap: {
@@ -126,6 +125,7 @@ export default buildConfig({
   upload: { abortOnLimit: true, limits: { fileSize: 10 * 1024 * 1024 } },
   email: runtimeSMTPAdapter,
   typescript: {
+    autoGenerate: !isVitest,
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   db: sqliteAdapter({

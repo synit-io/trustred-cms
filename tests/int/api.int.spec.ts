@@ -11,6 +11,11 @@ describe('API', () => {
     payload = await getPayload({ config: payloadConfig })
   })
 
+  it('disables background type generation and telemetry for Vitest workers', () => {
+    expect(payload.config.typescript.autoGenerate).toBe(false)
+    expect(payload.config.telemetry).toBe(false)
+  })
+
   it('fetches users', async () => {
     const users = await payload.find({
       collection: 'users',

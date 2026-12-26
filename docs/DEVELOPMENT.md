@@ -240,6 +240,9 @@ file or `npm run test:int -- --project=dom` for the component suite. Run the
 full suite before submitting. Vitest caps parallelism at five workers because
 some tests launch additional processes. Use `--maxWorkers=2` after `--` for
 less memory use. Payload prints warnings and errors during Vitest runs.
+Vitest and its child processes skip Payload telemetry and automatic type
+generation so delivery workers can exit after cleanup. After a schema change,
+run `npm run generate:types` as usual. CI checks the generated files separately.
 
 Both suites use dedicated temporary SQLite databases. Playwright
 workers inherit one dedicated suite database through `TRUSTRED_E2E_DATABASE_URL`.
